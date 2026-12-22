@@ -113,7 +113,8 @@ test("global view ignores even an unreadable project file and lists only global 
   expect(stdout).not.toContain("Run worktree setup");
   expect(stdout).toMatch(/maxSlugLength +75 +Global/);
   for (const key of Object.keys(globalConfig.shape)) expect(stdout).toContain(key);
-  expect(stdout).not.toContain("Worktrees");
+  expect(stdout).toMatch(/fetchBeforeCreate +true +Default/);
+  expect(stdout).not.toContain("baseBranch");
   expect(stdout).not.toContain("ticketPrefix");
   expect(stdout).not.toContain("noTicketLabel");
   expect(() => config()).toThrow("regular config file");

@@ -179,3 +179,38 @@ export function openConfig(path: string, editor: Editor, fallback?: KnownEditor)
     console.log(`✓ Opened ${displayPath(path)}`);
   }
 }
+
+export function directoryEditor(
+  editor: Editor,
+  fallback: KnownEditor | undefined,
+  window: Preferences["editorWindow"],
+) {
+  const launcher = resolveEditor(editor, fallback);
+  if (!launcher.name) return;
+  return {
+    name: launcher.name,
+    window: {
+      default: "Editor's default",
+      existing: "Reuse existing window",
+      new: "Open a new window",
+    }[window],
+    launch(path: string, env: NodeJS.ProcessEnv, verbose: boolean) {
+      let [cmd, ...args] = launcher.command;
+      if (window !== "default") {
+        if (launcher.cli && supportsWindowControl(editor, fallback)) {
+          if (cmd !== launcher.cli) args = [];
+          cmd = launcher.cli;
+          const flags =
+            launcher.id === "zed" ? ["--new", "--existing"] : ["--new-window", "--reuse-window"];
+          args.push(flags[window === "new" ? 0 : 1]!);
+        } else console.warn("Window selection is unavailable. Using the editor's default.");
+      }
+      if (!cmd) return false;
+      const result = spawnSync(cmd, [...args, path], {
+        env,
+        stdio: ["ignore", verbose ? 2 : "ignore", verbose ? 2 : "ignore"],
+      });
+      return !result.error && result.status === 0;
+    },
+  };
+}

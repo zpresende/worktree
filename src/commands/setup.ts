@@ -2,6 +2,7 @@ import { basename, join } from "node:path";
 import * as p from "@clack/prompts";
 import { createConfigs, type ConfigFile } from "../config/files";
 import { loadConfiguration } from "../config/resolve";
+import { commandTrust } from "../config/trust";
 import { globalConfig, projectConfig } from "../config/schema";
 import { confirmSave, preferences, projectWizard } from "../prompts/setup";
 import { displayPath } from "../utils/display-path";
@@ -61,6 +62,14 @@ export async function setup(options: Options) {
     return;
   }
   createConfigs(files);
+  const personal = files.find((file) => file.scope === "personal");
+  if (repo && personal?.settings.postCreateCommands?.length) {
+    try {
+      commandTrust(repo.main, personal.settings.postCreateCommands).remember();
+    } catch {
+      p.log.warn("Could not save command approval. Worktree will ask before running commands.");
+    }
+  }
   p.log.info("Run worktree config to see all settings and where they come from.");
   p.outro("Setup complete.");
   if (action === "saveAndOpen") {

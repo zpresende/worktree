@@ -1,8 +1,8 @@
 # Worktree
 
-Worktree is a command-line tool for configuring Git worktrees. Choose your editor and branch types once, then set the base branch, directory and setup commands for each project.
+Worktree is a command-line tool for creating and configuring Git worktrees. Choose your editor and branch types once, then set the base branch, directory and setup commands for each project.
 
-**[v0.2.0](CHANGELOG.md)** — Use `worktree setup` to create or open configuration files and `worktree config` to inspect your effective settings. Worktree creation and management are on the [roadmap](#roadmap). Setup never runs the commands it saves.
+**[v0.3.0](CHANGELOG.md)** — Create a branch in its own directory with [`worktree new`](docs/commands/new.md). Setup is optional. Use `worktree setup` to save preferences and `worktree config` to inspect them.
 
 ## Getting started
 
@@ -30,6 +30,28 @@ Review the JSON for each file before saving. Press Enter to **Save**, choose **S
 Run the same command again to open an existing file without replacing it. Add `--no-open` to hide **Save and open** and skip opening existing files.
 
 The local launcher runs the TypeScript source without changing the current directory. For a standalone binary, run `bun run build` and use `dist/worktree`. The binary includes the Bun runtime and dependencies. Project setup still needs Git. Neither approach installs a command on your PATH.
+
+## Create a worktree
+
+From any checkout, run `"$cli" new` for guided creation. Choose a branch type, enter or skip a ticket, and type a title to preview the branch name. You can edit the details before confirming. To skip the review, supply all the details up front.
+
+```sh
+"$cli" new feature ACME-123 "Add search" --dry-run
+"$cli" new feature ACME-123 "Add search"
+"$cli" new fix no-ticket "Fix login" --from-current --no-open
+```
+
+The second command creates `feature/ACME-123-add-search` in `../{repo}-worktrees/feature/ACME-123-add-search` by default. The original checkout keeps its current branch and uncommitted changes. A numeric ticket needs a project prefix. Use `no-ticket` or `no-jira` to skip it explicitly.
+
+Worktree shows nearby directories relative to where you ran the command, with at most one `../`. For more distant locations it uses `~/` inside your home directory and absolute paths elsewhere. Use `--verbose` to see the absolute destination.
+
+- `--dry-run` previews the plan with local Git data. It skips fetching, approval, creation, commands and editor launch.
+- Use `--base origin/main` to choose a starting branch or `--from-current` to use the current commit. Automatic selection fetches `origin` when available. Use `--no-fetch` to work offline.
+- Review project commands before trusting them. Personal setup remembers your selected commands. For shared or edited lists, you can run once, remember your approval, skip the commands or cancel. An approval covers the exact list for this repository. Code called by those commands can change independently.
+- Commands run in one non-interactive Bash session in the new directory. Use `--verbose` for command output or `--no-commands` to skip setup. If setup fails, retry, skip the failed step or stop. Your new branch and directory remain available.
+- Use `--print-path` for scripts. Supply all required arguments and check the exit code before using the path. On success stdout contains just the absolute path and a newline.
+
+Run `"$cli" new --help` for all options. The [command reference](docs/commands/new.md) covers naming, conflicting branches, approval, recovery and exit codes.
 
 ## Inspect your configuration
 
@@ -63,6 +85,7 @@ The global file sets your defaults. A project can override any preference by usi
 | `editorWindow`       | Global or project | `"default"`, `"existing"` or `"new"`                                                             |
 | `branchTypes`        | Global or project | One or more branch types, such as `["feature", "fix"]`. A project list replaces the global list. |
 | `maxSlugLength`      | Global or project | A positive integer limiting the title portion of a branch name. The default is `50`.             |
+| `fetchBeforeCreate`  | Global or project | Fetch the selected remote before creating a worktree. Defaults to `true`.                        |
 | `baseBranch`         | Project only      | The starting branch, such as `"origin/main"`                                                     |
 | `worktreeDirectory`  | Project only      | The parent directory for new worktrees, such as `"../{repo}-worktrees"`                          |
 | `ticketPrefix`       | Project only      | An optional prefix, such as `"ACME"` for ticket `ACME-123`                                       |
@@ -81,7 +104,8 @@ Choose **All projects** during project setup or run `"$cli" setup --global` sepa
   "openInEditor": true,
   "editorWindow": "default",
   "branchTypes": ["feature", "fix", "chore", "maintenance"],
-  "maxSlugLength": 50
+  "maxSlugLength": 50,
+  "fetchBeforeCreate": true
 }
 ```
 
@@ -89,7 +113,7 @@ The wizard offers Auto-detect and the supported editors it finds on this machine
 
 Standalone terminals such as Terminal.app have no host IDE. With Auto-detect, setup automatically selects the only supported editor it finds as the fallback. If it finds several, it asks you to choose one. For example, `"fallbackEditor": "zed"` uses Zed in Terminal.app while the VS Code terminal still uses VS Code. Selecting a specific preferred editor skips this question and uses that editor everywhere.
 
-If the fallback is missing or unavailable, Auto-detect checks `VISUAL`, then `EDITOR`, then the system opener. Project settings can inherit or override the global fallback. To add a fallback to an existing configuration, reopen it with setup and add the `fallbackEditor` field.
+If the fallback is missing or unavailable, Auto-detect checks `VISUAL`, then `EDITOR`, then the system opener for configuration files. For directories, Worktree prints a navigation command if it cannot find a launcher. Project settings can inherit or override the global fallback. To add a fallback to an existing configuration, reopen it with setup and add the `fallbackEditor` field.
 
 `openInEditor` controls whether to open new worktrees automatically. When enabled, the wizard checks the selected editor's CLI help for both window actions. If either is unavailable, the wizard skips the window question. The `editorWindow` preference has three possible values.
 
@@ -99,7 +123,7 @@ If the fallback is missing or unavailable, Auto-detect checks `VISUAL`, then `ED
 
 In either wizard, select **Add custom types…** to enter comma-separated branch types. Press Tab or → in the empty field to fill in `hotfix, release, refactor`. You can edit the list before pressing Enter to confirm.
 
-To customize `maxSlugLength`, edit either configuration file directly. Setup leaves this advanced setting out of the wizard. The limit excludes the branch type and ticket ID.
+Edit `maxSlugLength` or `fetchBeforeCreate` directly in either configuration file. The wizard leaves these advanced settings out. The length limit applies only to the title.
 
 ## Project settings
 
@@ -149,14 +173,17 @@ Before v1.0.0, new commands, features and breaking changes increment the minor v
 
 ## Roadmap
 
-| Version | Command or milestone                                           | Status                |
-| ------- | -------------------------------------------------------------- | --------------------- |
-| 0.1.0   | `worktree setup` for global and project settings               | Available from source |
-| 0.2.0   | `worktree config` and configuration resolution                 | Available from source |
-| 0.3.0   | `worktree new`                                                 | Planned               |
-| 0.4.0   | `worktree remove`                                              | Planned               |
-| 0.5.0   | `worktree sync`                                                | Planned               |
-| 0.6.0   | `worktree commit`                                              | Planned               |
-| 1.0.0   | Stable CLI, installation and GitHub Actions on macOS and Linux | Planned               |
+| Version | Command or milestone                                                         | Status                |
+| ------- | ---------------------------------------------------------------------------- | --------------------- |
+| 0.1.0   | `worktree setup` for global and project settings                             | Available from source |
+| 0.2.0   | `worktree config` and configuration resolution                               | Available from source |
+| 0.3.0   | [`worktree new`](docs/commands/new.md) creates a new branch and its worktree | Available from source |
+| 0.4.0   | `worktree remove`                                                            | Planned               |
+| 0.5.0   | `worktree sync`                                                              | Planned               |
+| 0.6.0   | `worktree commit`                                                            | Planned               |
+| TBD     | `worktree add` creates a worktree for an existing local or remote branch     | Proposed name         |
+| TBD     | `worktree open` opens an existing worktree in your editor                    | Planned               |
+| TBD     | `worktree run` reruns setup commands in an existing worktree                 | Planned               |
+| 1.0.0   | Stable CLI, installation and GitHub Actions on macOS and Linux               | Planned               |
 
 Future distribution plans include standalone binaries for macOS and Linux on ARM64 and x64 through GitHub Releases, followed by Homebrew support.

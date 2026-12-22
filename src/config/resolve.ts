@@ -14,17 +14,17 @@ function findProjectConfig({ root, main }: Repository) {
 }
 
 // Keep absent files distinct from empty files so setup can offer to create them.
-export function loadConfiguration(repo?: Repository) {
+export function loadConfiguration(repo?: Repository, strict = false) {
   const globalPath = join(homedir(), ".config", "worktree", "config.json");
-  const global = hasConfig(globalPath) ? readSettings(globalPath, true) : undefined;
+  const global = hasConfig(globalPath) ? readSettings(globalPath, true, strict) : undefined;
   const projectPath = repo && findProjectConfig(repo);
-  const project = projectPath ? readSettings(projectPath, false) : undefined;
+  const project = projectPath ? readSettings(projectPath, false, strict) : undefined;
   const settings = { ...defaults, ...global, ...project };
   return { globalPath, global, projectPath, project, settings };
 }
 
-export function resolveConfiguration(repo?: Repository) {
-  const { globalPath, global, projectPath, project, settings } = loadConfiguration(repo);
+export function resolveConfiguration(repo?: Repository, strict = false) {
+  const { globalPath, global, projectPath, project, settings } = loadConfiguration(repo, strict);
   const values = {
     worktreeDirectory: defaultDirectory,
     noTicketLabel: null,

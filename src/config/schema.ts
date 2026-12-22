@@ -23,15 +23,27 @@ export const preferences = z.strictObject({
   openInEditor: z.boolean(),
   editorWindow,
   branchTypes: z.array(branchType).min(1),
+  fetchBeforeCreate: z.boolean(),
   maxSlugLength: z.number().int().positive(),
 });
 export const globalConfig = preferences.partial();
 export const projectConfig = globalConfig.extend({
   baseBranch: baseBranch.optional(),
-  worktreeDirectory: z.string().trim().min(1).optional(),
-  ticketPrefix: z.string().trim().min(1).optional(),
+  worktreeDirectory: z
+    .string()
+    .trim()
+    .min(1)
+    .regex(/^\P{Cc}+$/u)
+    .optional(),
+  ticketPrefix: z
+    .string()
+    .trim()
+    .regex(/^[a-z][a-z0-9]*$/i)
+    .optional(),
   noTicketLabel: z.string().trim().pipe(branchType).nullable().optional(),
-  postCreateCommands: z.array(z.string().trim().min(1)).optional(),
+  postCreateCommands: z
+    .array(z.string().refine((command) => !!command.trim() && !command.includes("\0")))
+    .optional(),
 });
 
 export type Preferences = z.infer<typeof preferences>;
@@ -48,6 +60,7 @@ export const settingHelp: Record<keyof Settings, string> = {
   openInEditor: "Use true or false.",
   editorWindow: choices(editorWindow.options),
   branchTypes: 'Provide at least one branch type, for example ["feature", "fix"].',
+  fetchBeforeCreate: "Use true or false.",
   maxSlugLength: "Use a positive whole number, such as 50.",
   baseBranch: 'Enter a branch name such as "main" or "origin/main".',
   worktreeDirectory: 'Enter a directory path such as "../{repo}-worktrees".',
@@ -61,6 +74,7 @@ export const defaults: Preferences = {
   openInEditor: true,
   editorWindow: "default",
   branchTypes: ["feature", "fix", "chore", "maintenance"],
+  fetchBeforeCreate: true,
   maxSlugLength: 50,
 };
 

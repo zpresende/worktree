@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 
 export const configName = ".worktree.json";
 
-function git(cwd: string, args: string[], allowMissing = false) {
+export function git(cwd: string, args: string[], allowMissing = false) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
   if (result.error) throw result.error;
   if (allowMissing && result.status === 1) return "";
@@ -63,7 +63,7 @@ export function baseBranches(root: string) {
     branches.get("refs/remotes/origin/master") ??
     (git(root, ["symbolic-ref", "--short", "-q", "HEAD"], true) || "HEAD");
   const alternatives = [...branches.values()].filter((name) => name !== detected);
-  return { detected, alternatives };
+  return { detected, alternatives, branches };
 }
 
 export function tracked(root: string) {

@@ -16,23 +16,29 @@ import { ignoreLocally } from "../utils/git";
 
 export function hasConfig(path: string): boolean {
   const stat = lstatSync(path, { throwIfNoEntry: false });
-  if (stat && !stat.isFile()) throw new Error(`Expected a regular config file at ${path}`);
+  if (stat && !stat.isFile()) throw new InvalidConfig(`Expected a regular config file at ${path}`);
   return !!stat;
 }
 
 // Keep usable preferences when a manually edited file contains an invalid field.
 // Setup must still let the user open that file to repair it.
-export function readSettings(path: string, global: boolean): Settings {
+export class InvalidConfig extends Error {}
+
+export function readSettings(path: string, global: boolean, strict = false): Settings {
+  function report(message: string) {
+    if (strict) throw new InvalidConfig(message);
+    console.warn(message);
+  }
   if (!hasConfig(path)) return {};
   let data: unknown;
   try {
     data = JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    console.warn(`Cannot read JSON from ${displayPath(path)}. Ignoring its settings.`);
+    report(`Cannot read JSON from ${displayPath(path)}.`);
     return {};
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    console.warn(`Invalid settings in ${displayPath(path)}. Expected a JSON object.`);
+    report(`Invalid settings in ${displayPath(path)}. Expected a JSON object.`);
     return {};
   }
   const schema = global ? globalConfig : projectConfig;
@@ -55,9 +61,7 @@ export function readSettings(path: string, global: boolean): Settings {
   }
   if (warnings.length) {
     const supported = unknown ? `\nSupported keys · ${Object.keys(schema.shape).join(", ")}` : "";
-    console.warn(
-      `Invalid settings in ${displayPath(path)}. Ignoring these entries.\n  ${warnings.join("\n  ")}${supported}`,
-    );
+    report(`Invalid settings in ${displayPath(path)}.\n  ${warnings.join("\n  ")}${supported}`);
   }
   return settings;
 }

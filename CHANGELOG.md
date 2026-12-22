@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/zpresende/worktree/compare/v0.2.0...v0.3.0) · 2026-12-22
+
+### Added
+
+- Create a branch and worktree with `worktree new`. Use the interactive preview and review or supply the branch type, optional ticket and title directly.
+- Choose a base branch, check for conflicts and preview changes with `--dry-run`. Set `fetchBeforeCreate` globally or per project to change the default fetch policy.
+- Approve project commands, recover from setup failures and launch the configured editor. Use `--print-path` to capture a successful creation in scripts.
+- Worktree previews and summaries show compact directory paths. Use `--verbose` to see absolute paths and command output.
+
+### Changed
+
+- Personal setup remembers command approval locally. Shared commands and changes to a saved list require approval before use.
+- Creation stops on invalid configuration. Configuration inspection still reports valid entries alongside warnings.
+
 ## [0.2.0](https://github.com/zpresende/worktree/compare/v0.1.0...v0.2.0) · 2026-12-22
 
 ### Added

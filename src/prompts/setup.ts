@@ -24,7 +24,7 @@ import { SuggestedTextPrompt } from "./suggested-text";
 
 export class Cancelled extends Error {}
 
-function answer<T>(result: T | typeof p.CANCEL_SYMBOL): T {
+export function answer<T>(result: T | typeof p.CANCEL_SYMBOL): T {
   if (p.isCancel(result)) throw new Cancelled();
   return result;
 }
@@ -134,7 +134,8 @@ async function projectOverrides(saved: Partial<Preferences>): Promise<Preference
   };
   const configured = keys.filter(({ value }) => values[value] !== undefined);
   // Keep wrapped branch names aligned with the value column inside the note.
-  const labelWidth = Math.max(...keys.map(({ label }) => label.length)) + 2;
+  const labelWidth =
+    Math.max("Fetch before creation".length, ...keys.map(({ label }) => label.length)) + 2;
   const valueWidth = (process.stdout.columns ?? 80) - 6 - labelWidth;
   const rows = configured.map(({ value, label }) => {
     const text = values[value] ?? "";
@@ -144,6 +145,10 @@ async function projectOverrides(saved: Partial<Preferences>): Promise<Preference
   });
   if (saved.maxSlugLength !== undefined)
     rows.push("Max slug length".padEnd(labelWidth) + saved.maxSlugLength);
+  if (saved.fetchBeforeCreate !== undefined)
+    rows.push(
+      "Fetch before creation".padEnd(labelWidth) + (saved.fetchBeforeCreate ? "Yes" : "No"),
+    );
   p.note(rows.join("\n"), "Global preferences");
   if (!configured.length) return [];
 
@@ -272,6 +277,10 @@ export async function projectWizard(root: string, main: string, saved?: Partial<
   const ticketPrefix = answer(
     await p.text({
       message: "Ticket prefix (optional, e.g. ACME for ACME-123)",
+      validate: (value) =>
+        !value?.trim() || projectConfig.shape.ticketPrefix.safeParse(value).success
+          ? undefined
+          : "Start with a letter and use only letters and numbers.",
       placeholder: "Press Enter to skip",
     }),
   ).trim();

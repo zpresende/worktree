@@ -9,7 +9,7 @@ import { findRepository } from "../utils/git";
 const groups = {
   Editor: ["editor", "fallbackEditor", "openInEditor", "editorWindow"],
   "Branch naming": ["branchTypes", "ticketPrefix", "noTicketLabel", "maxSlugLength"],
-  Worktrees: ["baseBranch", "worktreeDirectory", "postCreateCommands"],
+  Worktrees: ["fetchBeforeCreate", "baseBranch", "worktreeDirectory", "postCreateCommands"],
 } satisfies Record<string, (keyof Settings)[]>;
 
 function printable(value: string) {

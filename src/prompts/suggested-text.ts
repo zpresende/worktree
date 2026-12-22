@@ -4,17 +4,30 @@ import { styleText } from "node:util";
 
 type Options = {
   message: string;
-  suggestion: string | string[];
+  suggestion?: string | string[];
+  placeholder?: string;
+  initialValue?: string;
   defaultValue?: string;
   preview?: (value: string) => string | undefined;
   validate?: Validate<string>;
 };
 
 export class SuggestedTextPrompt extends TextPrompt {
-  constructor({ message, suggestion, defaultValue, preview, validate }: Options) {
-    const text = Array.isArray(suggestion) ? suggestion.join(", ") : suggestion;
+  constructor({
+    message,
+    suggestion,
+    placeholder,
+    initialValue,
+    defaultValue,
+    preview,
+    validate,
+  }: Options) {
+    const text = Array.isArray(suggestion)
+      ? suggestion.join(", ")
+      : (suggestion ?? placeholder ?? " ");
     const hint = defaultValue ? "edit default" : "insert suggestions";
     super({
+      initialValue,
       validate,
       defaultValue,
       render() {
@@ -38,7 +51,8 @@ export class SuggestedTextPrompt extends TextPrompt {
 
         const action = !this.userInput && defaultValue ? "use default" : "confirm";
         const hints = [`${styleText("dim", "Enter:")} ${action}`];
-        if (!this.userInput) hints.unshift(`${styleText("dim", "Tab or →:")} ${hint}`);
+        if (!this.userInput && suggestion)
+          hints.unshift(`${styleText("dim", "Tab or →:")} ${hint}`);
         const resolved = preview?.(this.userInput.trim() || defaultValue || "");
         const lines = [title, line];
         if (resolved)
@@ -48,7 +62,7 @@ export class SuggestedTextPrompt extends TextPrompt {
     });
 
     this.on("key", (_, key) => {
-      if (this.userInput || key.ctrl || key.meta || key.shift) return;
+      if (!suggestion || this.userInput || key.ctrl || key.meta || key.shift) return;
       if (key.name === "tab" || key.name === "right") {
         // Write into readline too so the accepted text stays editable.
         this._setUserInput(text, true);
