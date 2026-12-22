@@ -1,0 +1,97 @@
+import {
+  appendFileSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  truncateSync,
+  unlinkSync,
+} from "node:fs";
+import { dirname } from "node:path";
+import { spawnSync } from "node:child_process";
+
+export const configName = ".worktree.json";
+
+function git(cwd: string, args: string[], allowMissing = false) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (result.error) throw result.error;
+  if (allowMissing && result.status === 1) return "";
+  if (result.status !== 0) throw new Error(result.stderr.trim() || `git ${args[0]} failed`);
+  return result.stdout.replace(/\n$/, "");
+}
+
+export function repository() {
+  const root = git(process.cwd(), ["rev-parse", "--show-toplevel"]);
+  // Git lists the main checkout first. NUL separators also support spaces in paths.
+  const [record] = git(root, ["worktree", "list", "--porcelain", "-z"]).split("\0\0");
+  if (!record?.startsWith("worktree ") || record.split("\0").includes("bare")) {
+    throw new Error("Project setup needs a non-bare main checkout.");
+  }
+  const main = record.slice("worktree ".length, record.indexOf("\0"));
+  return { root, main };
+}
+
+export function baseBranches(root: string) {
+  const refs = git(root, [
+    "for-each-ref",
+    "--format=%(refname)%09%(refname:short)%09%(symref)",
+    "refs/heads",
+    "refs/remotes",
+  ]);
+  // Match by full ref so Git can disambiguate short names that collide with tags or branches.
+  const branches = new Map<string, string>();
+  let originHead = "";
+  for (const line of refs.split("\n")) {
+    const [ref, name, target] = line.split("\t");
+    if (ref === "refs/remotes/origin/HEAD") originHead = target ?? "";
+    if (ref && name && !target) branches.set(ref, name);
+  }
+  const detected =
+    branches.get(originHead) ??
+    branches.get("refs/remotes/origin/develop") ??
+    branches.get("refs/remotes/origin/main") ??
+    branches.get("refs/remotes/origin/master") ??
+    (git(root, ["symbolic-ref", "--short", "-q", "HEAD"], true) || "HEAD");
+  const alternatives = [...branches.values()].filter((name) => name !== detected);
+  return { detected, alternatives };
+}
+
+export function tracked(root: string) {
+  return !!git(root, ["ls-files", "--", configName]);
+}
+
+export function ignored(root: string) {
+  return !!git(root, ["check-ignore", "--", configName], true);
+}
+
+export function ignoreLocally(root: string) {
+  if (tracked(root)) throw new Error(`${configName} is already tracked. Cannot ignore it locally.`);
+  if (ignored(root)) return;
+  const path = git(root, ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"]);
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  if (
+    (stat && !stat.isFile()) ||
+    lstatSync(dirname(path), { throwIfNoEntry: false })?.isSymbolicLink()
+  ) {
+    throw new Error(`Refusing to edit a symlink or special file at ${path}`);
+  }
+  const before = stat ? readFileSync(path) : Buffer.alloc(0);
+  const pattern = "/" + configName;
+  const conflict = new Error(
+    `Git rules prevent ignoring ${configName}. Check the repository rules.`,
+  );
+  if (before.toString().split(/\r?\n/).includes(pattern)) throw conflict;
+  const separator = before.length && before.at(-1) !== 10 ? "\n" : "";
+  const addition = Buffer.from(`${separator}# Worktree CLI\n${pattern}\n`);
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, addition);
+  try {
+    if (!ignored(root)) throw conflict;
+  } catch (error) {
+    // A higher-priority .gitignore may negate the rule. Undo only our own addition.
+    if (readFileSync(path).equals(Buffer.concat([before, addition]))) {
+      if (stat) truncateSync(path, before.length);
+      else unlinkSync(path);
+    }
+    throw error;
+  }
+}

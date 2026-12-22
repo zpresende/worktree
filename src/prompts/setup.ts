@@ -1,0 +1,332 @@
+import * as p from "@clack/prompts";
+import { basename, dirname } from "node:path";
+import type { ConfigFile } from "../config/files";
+import { branchType, defaults, editors, type Preferences, type Settings } from "../config/schema";
+import { detectCommands } from "../utils/detect";
+import { displayPath } from "../utils/display-path";
+import {
+  editorLabel,
+  editorOptions,
+  fallbackOptions,
+  suggestedFallback,
+  supportsWindowControl,
+} from "../utils/editor";
+import { baseBranches, ignored } from "../utils/git";
+import { SuggestedTextPrompt } from "./suggested-text";
+
+export class Cancelled extends Error {}
+
+function answer<T>(result: T | typeof p.CANCEL_SYMBOL): T {
+  if (p.isCancel(result)) throw new Cancelled();
+  return result;
+}
+
+const keys = [
+  { value: "editor", label: "Preferred editor" },
+  { value: "fallbackEditor", label: "Fallback editor" },
+  { value: "openInEditor", label: "Open automatically" },
+  { value: "editorWindow", label: "Editor window" },
+  { value: "branchTypes", label: "Branch types" },
+] as const;
+
+async function chooseTypes(current: string[]) {
+  const names = [...new Set([...defaults.branchTypes, ...current])];
+  const selected = answer(
+    await p.multiselect({
+      message: "Which branch types should be available?",
+      options: [...names.map((value) => ({ value })), { value: "+", label: "Add custom types…" }],
+      initialValues: current,
+      required: true,
+    }),
+  );
+  const types = names.filter((name) => selected.includes(name));
+  if (selected.includes("+")) {
+    const split = (text: string) => text.split(",").map((s) => s.trim());
+    const prompt = new SuggestedTextPrompt({
+      message: "Enter custom branch types (separate with commas)",
+      suggestion: ["hotfix", "release", "refactor"],
+      validate: (value) => {
+        if (!value) return "Enter a branch type or press Tab to insert the suggestions.";
+        if (!value.trim()) return "Enter a branch type.";
+        for (const type of split(value)) {
+          if (!type) return "Enter a branch type between commas or remove the extra comma.";
+          if (!branchType.safeParse(type).success)
+            return `“${type}” must start with a letter or digit and use only letters, digits, hyphens or underscores.`;
+        }
+      },
+    });
+    const extra = answer(await prompt.prompt());
+    if (extra) types.push(...split(extra));
+  }
+  return [...new Set(types)];
+}
+
+async function chooseFallback(inherited: Preferences["fallbackEditor"]) {
+  const choices = fallbackOptions();
+  if (!choices.length) return;
+  if (choices.length === 1) {
+    const only = choices[0]!;
+    p.log.info(`Using ${only.label} as the fallback editor for standalone terminals.`);
+    return only.value === inherited ? undefined : only.value;
+  }
+
+  const inherit =
+    inherited && choices.some((option) => option.value === inherited)
+      ? [{ value: "inherit" as const, label: `Use global preference (${editors[inherited]})` }]
+      : [];
+
+  const fallback = answer(
+    await p.select<NonNullable<Preferences["fallbackEditor"]> | "inherit">({
+      message: "Fallback editor (for terminals outside an editor)",
+      options: [...inherit, ...choices],
+      initialValue: inherit.length ? "inherit" : suggestedFallback(),
+    }),
+  );
+  return fallback === "inherit" ? undefined : fallback;
+}
+
+const windowLabels = {
+  default: "Editor's default",
+  existing: "Existing window",
+  new: "New window",
+};
+
+function canChooseWindow(settings: Preferences) {
+  return settings.openInEditor && supportsWindowControl(settings.editor, settings.fallbackEditor);
+}
+
+type PreferenceKey = keyof Preferences;
+
+async function chooseScope() {
+  p.log.info("No global configuration found.");
+  return answer(
+    await p.select({
+      message: "Where should your editor settings and branch types apply?",
+      options: [
+        { value: "global", label: "All projects (create a global configuration)" },
+        { value: "project", label: "This project only" },
+      ],
+      initialValue: "global",
+    }),
+  );
+}
+
+async function projectOverrides(saved: Partial<Preferences>): Promise<PreferenceKey[]> {
+  if (!Object.keys(saved).length) {
+    p.log.info("No global preferences are set. Your choices will apply only to this project.");
+    return [];
+  }
+
+  const values = {
+    editor: saved.editor && editorLabel(saved.editor, saved.fallbackEditor),
+    fallbackEditor: saved.fallbackEditor && editors[saved.fallbackEditor],
+    openInEditor: saved.openInEditor === undefined ? undefined : saved.openInEditor ? "Yes" : "No",
+    editorWindow: saved.editorWindow && windowLabels[saved.editorWindow],
+    branchTypes: saved.branchTypes?.join(", "),
+  };
+  const configured = keys.filter(({ value }) => values[value] !== undefined);
+  // Keep wrapped branch names aligned with the value column inside the note.
+  const labelWidth = Math.max(...keys.map(({ label }) => label.length)) + 2;
+  const valueWidth = (process.stdout.columns ?? 80) - 6 - labelWidth;
+  const rows = configured.map(({ value, label }) => {
+    const text = values[value] ?? "";
+    if (valueWidth < 12) return `${label}\n  ${text}`;
+    const wrapped = Bun.wrapAnsi(text, valueWidth).replaceAll("\n", "\n" + " ".repeat(labelWidth));
+    return label.padEnd(labelWidth) + wrapped;
+  });
+  p.note(rows.join("\n"), "Global preferences");
+
+  const override = answer(
+    await p.select({
+      message: "Which preferences should this project use?",
+      options: [
+        { value: false, label: "Use global preferences" },
+        { value: true, label: "Customize for this project…" },
+      ],
+    }),
+  );
+  if (!override) return [];
+  const options = configured.filter(({ value }) => {
+    if (value === "fallbackEditor") return !saved.editor || saved.editor === "auto";
+    if (value === "editorWindow")
+      return !saved.editor || canChooseWindow({ ...defaults, ...saved });
+    return true;
+  });
+  if (!options.length) return [];
+  return answer(
+    await p.multiselect({
+      message: "Which preferences would you like to customize?",
+      options,
+      required: false,
+    }),
+  );
+}
+
+export async function preferences(
+  saved: Partial<Preferences> = {},
+  overrides: PreferenceKey[] = [],
+) {
+  const inherited = { ...defaults, ...saved };
+  const needs = (key: PreferenceKey) => saved[key] === undefined || overrides.includes(key);
+  const settings: Partial<Preferences> = {};
+  if (needs("editor")) {
+    const options = editorOptions(inherited.fallbackEditor);
+    settings.editor = answer(
+      await p.select({
+        message: "Which editor do you prefer?",
+        options,
+        initialValue: options.some((option) => option.value === inherited.editor)
+          ? inherited.editor
+          : "auto",
+      }),
+    );
+  }
+  const editor = settings.editor ?? inherited.editor;
+  if (editor === "auto" && needs("fallbackEditor")) {
+    const fallback = await chooseFallback(inherited.fallbackEditor);
+    if (fallback) settings.fallbackEditor = fallback;
+  }
+  if (needs("openInEditor")) {
+    const target = editor === "auto" ? "your editor" : editors[editor];
+    settings.openInEditor = answer(
+      await p.select({
+        message: `Automatically open new worktrees in ${target}?`,
+        options: [
+          { value: true, label: "Yes" },
+          { value: false, label: "No" },
+        ],
+        initialValue: inherited.openInEditor,
+      }),
+    );
+  }
+  if (needs("editorWindow") && canChooseWindow({ ...inherited, ...settings })) {
+    settings.editorWindow = answer(
+      await p.select<Preferences["editorWindow"]>({
+        message: "Which window should the editor use for new worktrees?",
+        options: [
+          { value: "default", label: "Use the editor's default" },
+          { value: "existing", label: "Reuse an existing window" },
+          { value: "new", label: "Open in a new window" },
+        ],
+        initialValue: inherited.editorWindow,
+      }),
+    );
+  }
+  if (needs("branchTypes")) settings.branchTypes = await chooseTypes(inherited.branchTypes);
+  return settings;
+}
+
+async function chooseBase(main: string) {
+  const { detected, alternatives } = baseBranches(main);
+  if (!alternatives.length) {
+    p.log.info(`Using ${detected} as the base branch.`);
+    return detected;
+  }
+
+  const automatic = answer(
+    await p.select({
+      message: "Which base branch should new worktrees use?",
+      options: [
+        { value: true, label: `Use ${detected}`, hint: "detected base branch" },
+        { value: false, label: "Choose another branch…" },
+      ],
+    }),
+  );
+  if (automatic) return detected;
+  return answer(
+    await p.autocomplete({
+      message: "Select a base branch (type to filter)",
+      options: alternatives.map((value) => ({ value })),
+      maxItems: 8,
+      validate: (value) =>
+        value ? undefined : "Choose a branch from the list or change your search.",
+    }),
+  );
+}
+
+export async function projectWizard(root: string, main: string, saved?: Partial<Preferences>) {
+  const scope = saved ? "project" : await chooseScope();
+  const overrides = saved ? await projectOverrides(saved) : [];
+  const answers = await preferences(saved, overrides);
+  if (scope === "global") p.log.info("The remaining settings apply only to this project.");
+  const baseBranch = await chooseBase(main);
+  const template = "../{repo}-worktrees";
+  const directoryPrompt = new SuggestedTextPrompt({
+    message: "Where should new worktrees be created?",
+    suggestion: template,
+    defaultValue: template,
+    preview: (value) =>
+      value.includes("{repo}") ? value.replaceAll("{repo}", () => basename(main)) : undefined,
+  });
+  const worktreeDirectory = answer(await directoryPrompt.prompt())?.trim() || template;
+  const ticketPrefix = answer(
+    await p.text({
+      message: "Ticket prefix (optional, e.g. ACME for ACME-123)",
+      placeholder: "Press Enter to skip",
+    }),
+  ).trim();
+  const settings: Settings = {
+    ...(scope === "project" && answers),
+    baseBranch,
+    worktreeDirectory,
+    ...(ticketPrefix && { ticketPrefix }),
+  };
+
+  const options = detectCommands(root);
+  const commands = options.map((o) => o.value);
+  if (commands.length) {
+    p.log.info("Setup won't run these commands. You can edit them later in .worktree.json.");
+    const selected = answer(
+      await p.multiselect({
+        message: "Which commands should run after each new worktree is created?",
+        options,
+        initialValues: commands,
+        required: false,
+      }),
+    );
+    settings.postCreateCommands = commands.filter((command) => selected.includes(command));
+  } else {
+    p.log.info("No commands detected. Add any custom commands to postCreateCommands.");
+    settings.postCreateCommands = [];
+  }
+  const personal = answer(
+    await p.select({
+      message: "Who is the project configuration for?",
+      options: [
+        { value: true, label: "Just me (ignore .worktree.json locally)" },
+        { value: false, label: "My team (share .worktree.json by committing it)" },
+      ],
+    }),
+  );
+  return { settings, personal, global: scope === "global" ? answers : undefined };
+}
+
+export async function confirmSave(files: ConfigFile[], allowOpen: boolean) {
+  const both = files.length === 2;
+  for (const { path, settings, scope } of files) {
+    const preview = `${displayPath(path)}\n\n${JSON.stringify(settings, null, 2)}`;
+    const title = scope === "global" ? "Global configuration" : "Project configuration";
+    p.note(preview, both ? title : "Review your configuration");
+  }
+  const project = files.find((file) => file.scope !== "global");
+  if (project?.scope === "personal") {
+    p.log.info("Git will ignore .worktree.json locally. Your .gitignore will stay unchanged.");
+  } else if (project) {
+    if (ignored(dirname(project.path))) {
+      p.log.warn("Git already ignores .worktree.json. Review your ignore rules before sharing it.");
+    } else {
+      p.log.info("To share these settings, commit .worktree.json after setup.");
+    }
+  }
+  return answer(
+    await p.select<"save" | "saveAndOpen" | "cancel">({
+      message: both ? "Save both configurations?" : "Save this configuration?",
+      initialValue: "save",
+      options: [
+        { value: "save", label: "Save" },
+        ...(allowOpen ? [{ value: "saveAndOpen" as const, label: "Save and open" }] : []),
+        { value: "cancel", label: "Cancel" },
+      ],
+    }),
+  );
+}
