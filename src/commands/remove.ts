@@ -1,23 +1,15 @@
 import type { Command } from "commander";
-import * as p from "@clack/prompts";
+import { match } from "../prompts/targets";
 import { basename } from "node:path";
 import { styleText } from "node:util";
 import { InvalidConfig } from "../config/files";
 import { resolveConfiguration } from "../config/resolve";
-import { ticketId, UsageError, type Values } from "../new/naming";
+import { UsageError } from "../new/naming";
 import { interactive, Output, visible } from "../new/output";
-import { answer, Cancelled } from "../prompts/setup";
+import { Cancelled } from "../prompts/setup";
 import { name, pick, review } from "../prompts/remove";
 import { execute } from "../remove/execute";
-import {
-  assess,
-  bulkSkip,
-  inside,
-  snapshot,
-  type Options,
-  type Plan,
-  type Tree,
-} from "../remove/inspect";
+import { assess, bulkSkip, inside, snapshot, type Options, type Plan } from "../remove/inspect";
 import { findRepository } from "../utils/git";
 
 export function registerRemove(program: Command) {
@@ -59,45 +51,6 @@ export function registerRemove(program: Command) {
   });
 }
 
-async function match(trees: Tree[], input: string, values: Values, opts: Options) {
-  // A full local ref always names one branch, even if its name looks like a ticket.
-  if (input.startsWith("refs/heads/"))
-    return trees.filter((t) => t.branch === input.slice("refs/heads/".length));
-  const ticketless = /^no-(ticket|jira)$/i.test(input);
-  if (!ticketless && !/^(?:[a-z][a-z0-9]*-)?\d+$/i.test(input))
-    return trees.filter((t) => t.branch === input);
-
-  let identifier: string;
-  if (ticketless) {
-    if (!values.noTicketLabel) {
-      if (!interactive || (opts.force && opts.yes))
-        throw new UsageError("No ticketless label is configured. Supply an exact branch name.");
-      console.warn("No ticketless label is configured. Select the worktrees manually.");
-      return undefined;
-    }
-    identifier = values.noTicketLabel.toUpperCase();
-  } else {
-    if (!values.ticketPrefix && /^\d+$/.test(input) && interactive && !(opts.force && opts.yes)) {
-      input = answer(
-        await p.text({
-          message: "No ticket prefix is configured. Enter the full ticket ID",
-          placeholder: "ACME-123",
-          validate: (value) =>
-            /^[a-z][a-z0-9]*-\d+$/i.test(value ?? "") ? undefined : "Enter a full ticket ID.",
-        }),
-      );
-    }
-    identifier = ticketId(input, values.ticketPrefix);
-  }
-  // Collect literal and identifier matches together before deciding whether it is safe to proceed.
-  return trees.filter(({ branch }) => {
-    if (!branch) return false;
-    if (branch === input || branch.toUpperCase() === identifier) return true;
-    const segment = branch.split("/")[1]?.toUpperCase();
-    return segment === identifier || segment?.startsWith(identifier + "-");
-  });
-}
-
 async function remove(targets: string[], opts: Options) {
   if (opts.all && targets.length)
     throw new UsageError("Cannot combine --all and explicit targets.");
@@ -126,7 +79,7 @@ async function remove(targets: string[], opts: Options) {
   );
   const groups = [];
   for (const input of targets) {
-    const matches = await match(ctx.trees, input, values, opts);
+    const matches = await match(ctx.trees, input, values, opts.force && opts.yes);
     if (matches && !matches.length)
       throw new Error(
         `No worktree found for ${visible(input)}. Run worktree remove to select an available worktree.`,

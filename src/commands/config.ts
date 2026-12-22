@@ -9,7 +9,14 @@ import { findRepository } from "../utils/git";
 const groups = {
   Editor: ["editor", "fallbackEditor", "openInEditor", "editorWindow"],
   "Branch naming": ["branchTypes", "ticketPrefix", "noTicketLabel", "maxSlugLength"],
-  Worktrees: ["fetchBeforeCreate", "baseBranch", "worktreeDirectory", "postCreateCommands"],
+  Worktrees: ["baseBranch", "worktreeDirectory"],
+  "Worktree creation": ["fetchBeforeCreate", "postCreateCommands"],
+  Synchronization: [
+    "syncStrategy",
+    "autoResolveLockfiles",
+    "installDependenciesOnSync",
+    "postSyncCommands",
+  ],
 } satisfies Record<string, (keyof Settings)[]>;
 
 function printable(value: string) {
@@ -23,7 +30,7 @@ function formatValue(key: keyof Settings, settings: Settings): string {
     return `auto (${detectedEditorName(settings.fallbackEditor)})`;
   if (value === undefined) return key === "baseBranch" ? "Auto-detect" : "Not set";
   if (Array.isArray(value)) {
-    if (key === "postCreateCommands")
+    if (key === "postCreateCommands" || key === "postSyncCommands")
       return `${value.length} ${value.length === 1 ? "command" : "commands"}`;
     return value.join(", ");
   }

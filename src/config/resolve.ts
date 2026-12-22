@@ -29,6 +29,7 @@ export function resolveConfiguration(repo?: Repository, strict = false) {
     worktreeDirectory: defaultDirectory,
     noTicketLabel: null,
     postCreateCommands: [],
+    postSyncCommands: [],
     ...settings,
     baseBranch: settings.baseBranch ?? (repo && baseBranches(repo.main).detected),
   };

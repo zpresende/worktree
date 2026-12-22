@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
-const locks = {
+export const locks = {
   "pnpm-lock.yaml": "pnpm",
   "package-lock.json": "npm",
   "npm-shrinkwrap.json": "npm",

@@ -1,8 +1,8 @@
 # Worktree
 
-Worktree is a command-line tool for creating, configuring and removing Git worktrees. Choose your editor and branch types once, then set the base branch, directory and setup commands for each project.
+Worktree is a command-line tool for creating, configuring, synchronizing and removing Git worktrees. Choose your editor and branch types once, then set the base branch, directory and setup commands for each project.
 
-**[v0.4.0](CHANGELOG.md)** — Create a branch in its own directory with [`worktree new`](docs/commands/new.md) and clean up with [`worktree remove`](docs/commands/remove.md). Setup is optional. Use `worktree setup` to save preferences and `worktree config` to inspect them.
+**[v0.5.0](CHANGELOG.md)** — Create a branch in its own directory with [`worktree new`](docs/commands/new.md), update it with [`worktree sync`](docs/commands/sync.md) and clean up with [`worktree remove`](docs/commands/remove.md). Setup is optional. Use `worktree setup` to save preferences and `worktree config` to inspect them.
 
 ## Getting started
 
@@ -75,6 +75,29 @@ By default, removal deletes the entire directory, its Git registration and the l
 
 See the [removal reference](docs/commands/remove.md) for ignored files, safety checks, partial cleanup and exit codes.
 
+## Sync worktrees
+
+Run `"$cli" sync` in a checkout to bring its branch up to date with the project's base branch. The current checkout can be the main repository or a linked worktree. You can also name branches or tickets from another checkout in the same repository.
+
+```sh
+"$cli" sync --dry-run
+"$cli" sync
+"$cli" sync ACME-123 --rebase
+"$cli" sync 123 456 --base origin/develop
+"$cli" sync -i
+"$cli" sync --all --dry-run
+```
+
+**`sync --all` covers linked worktrees in this Git repository only.** It includes linked worktrees outside `worktreeDirectory` and excludes the main checkout. Each target uses its own project settings. Worktree fetches each required remote once and records the base commits before processing targets in sequence.
+
+- Use `--base` to override `baseBranch`. Otherwise automatic detection checks `origin/HEAD`, `origin/develop`, `origin/main` and `origin/master`. For a local-only project, specify a local branch. Use `--no-fetch` for cached references or `--dry-run` for a local preview.
+- Sync fast-forwards when possible and merges divergent branches by default. Choose `--rebase` or `--ff-only` to override the strategy. A local counterpart of the remote base only accepts fast-forward updates. Worktree never pushes.
+- Commit or stash tracked changes before syncing. If a target is blocked or encounters conflicts, independent worktrees can still finish. Follow the printed Git recovery instructions in the affected checkout.
+- Review commands before approving them. Worktree can regenerate supported lockfiles when they are the only conflicts, install dependencies when manifests or lockfiles change, and run `postSyncCommands` after an update. These approvals are separate from creation. Use `--no-resolve-lockfiles`, `--no-install` and `--no-commands` to skip each step independently.
+- If a command fails after Git succeeds, the branch stays updated. Finish pending steps manually. Sync skips setup when the branch is already up to date.
+
+Run `"$cli" sync --help` for options. The [sync reference](docs/commands/sync.md) covers publication checks, command approval, conflict recovery and exit codes.
+
 ## Inspect your configuration
 
 Run `worktree config` from anywhere inside a checkout, including a linked worktree. If you're using the launcher from the example above, run `"$cli" config`.
@@ -91,7 +114,7 @@ The report starts with the configuration files it found. If there are none, it s
 
 Each row shows the effective value and its source. **Project** overrides **Global**. **Detected** means Git supplied the base branch because the project didn't specify one. **Default** marks built-in settings. For example, `auto (Zed)` shows the editor detected for this terminal, while the source describes where the `auto` preference came from.
 
-The report shows the number of post-creation commands. It never runs those commands, opens an editor, fetches branches or writes configuration files.
+The report shows the number of post-creation and post-sync commands. It never runs those commands, opens an editor, fetches branches or writes configuration files.
 
 Use `worktree config --global` to see just the global preferences and their defaults. Outside a Git repository, `worktree config` shows global preferences alongside the project defaults. Inside a repository it resolves a missing base branch using the same local Git references as setup.
 
@@ -99,20 +122,24 @@ Use `worktree config --global` to see just the global preferences and their defa
 
 The global file sets your defaults. A project can override any preference by using the same key in `.worktree.json`. Remove an override to inherit the global preference again.
 
-| Key                  | Where it applies  | What to enter                                                                                    |
-| -------------------- | ----------------- | ------------------------------------------------------------------------------------------------ |
-| `editor`             | Global or project | `"auto"`, `"zed"`, `"code"` (VS Code), `"cursor"`, `"webstorm"` or `"windsurf"`                  |
-| `fallbackEditor`     | Global or project | An editor from the list above, excluding `"auto"`, for terminals outside an editor               |
-| `openInEditor`       | Global or project | `true` to open new worktrees automatically or `false` to leave them closed                       |
-| `editorWindow`       | Global or project | `"default"`, `"existing"` or `"new"`                                                             |
-| `branchTypes`        | Global or project | One or more branch types, such as `["feature", "fix"]`. A project list replaces the global list. |
-| `maxSlugLength`      | Global or project | A positive integer limiting the title portion of a branch name. The default is `50`.             |
-| `fetchBeforeCreate`  | Global or project | Fetch the selected remote before creating a worktree. Defaults to `true`.                        |
-| `baseBranch`         | Project only      | The starting branch, such as `"origin/main"`                                                     |
-| `worktreeDirectory`  | Project only      | The parent directory for new worktrees, such as `"../{repo}-worktrees"`                          |
-| `ticketPrefix`       | Project only      | An optional prefix, such as `"ACME"` for ticket `ACME-123`                                       |
-| `noTicketLabel`      | Project only      | A label such as `"NO-TICKET"` for branches without tickets. Omit it or use `null` for no label.  |
-| `postCreateCommands` | Project only      | Commands in execution order, such as `["nvm use", "pnpm install"]`, or `[]` for none             |
+| Key                         | Where it applies  | What to enter                                                                                    |
+| --------------------------- | ----------------- | ------------------------------------------------------------------------------------------------ |
+| `editor`                    | Global or project | `"auto"`, `"zed"`, `"code"` (VS Code), `"cursor"`, `"webstorm"` or `"windsurf"`                  |
+| `fallbackEditor`            | Global or project | An editor from the list above, excluding `"auto"`, for terminals outside an editor               |
+| `openInEditor`              | Global or project | `true` to open new worktrees automatically or `false` to leave them closed                       |
+| `editorWindow`              | Global or project | `"default"`, `"existing"` or `"new"`                                                             |
+| `branchTypes`               | Global or project | One or more branch types, such as `["feature", "fix"]`. A project list replaces the global list. |
+| `maxSlugLength`             | Global or project | A positive integer limiting the title portion of a branch name. The default is `50`.             |
+| `fetchBeforeCreate`         | Global or project | Fetch the selected remote before creating a worktree. Defaults to `true`.                        |
+| `syncStrategy`              | Global or project | `"merge"` (default), `"rebase"` or `"ff-only"`                                                   |
+| `autoResolveLockfiles`      | Global or project | Attempt approved lockfile repair during sync. Defaults to `true`.                                |
+| `installDependenciesOnSync` | Global or project | Install dependencies after relevant changes. Defaults to `true`.                                 |
+| `postSyncCommands`          | Project only      | Ordered commands to run after an update, such as `["pnpm run generate"]`. Defaults to `[]`.      |
+| `baseBranch`                | Project only      | Base for creation and synchronization, such as `"origin/main"`                                   |
+| `worktreeDirectory`         | Project only      | The parent directory for new worktrees, such as `"../{repo}-worktrees"`                          |
+| `ticketPrefix`              | Project only      | An optional prefix, such as `"ACME"` for ticket `ACME-123`                                       |
+| `noTicketLabel`             | Project only      | A label such as `"NO-TICKET"` for branches without tickets. Omit it or use `null` for no label.  |
+| `postCreateCommands`        | Project only      | Commands in execution order, such as `["nvm use", "pnpm install"]`, or `[]` for none             |
 
 When you reopen a file, setup reports invalid entries and keeps using valid settings. It leaves the file unchanged so you can correct it in your editor.
 
@@ -127,7 +154,10 @@ Choose **All projects** during project setup or run `"$cli" setup --global` sepa
   "editorWindow": "default",
   "branchTypes": ["feature", "fix", "chore", "maintenance"],
   "maxSlugLength": 50,
-  "fetchBeforeCreate": true
+  "fetchBeforeCreate": true,
+  "syncStrategy": "merge",
+  "autoResolveLockfiles": true,
+  "installDependenciesOnSync": true
 }
 ```
 
@@ -145,7 +175,7 @@ If the fallback is missing or unavailable, Auto-detect checks `VISUAL`, then `ED
 
 In either wizard, select **Add custom types…** to enter comma-separated branch types. Press Tab or → in the empty field to fill in `hotfix, release, refactor`. You can edit the list before pressing Enter to confirm.
 
-Edit `maxSlugLength` or `fetchBeforeCreate` directly in either configuration file. The wizard leaves these advanced settings out. The length limit applies only to the title.
+Edit `maxSlugLength`, `fetchBeforeCreate` and sync preferences directly in either configuration file. The wizard leaves these advanced settings out. The length limit applies only to the title.
 
 ## Project settings
 
@@ -201,7 +231,7 @@ Before v1.0.0, new commands, features and breaking changes increment the minor v
 | 0.2.0   | `worktree config` and configuration resolution                                             | Available from source |
 | 0.3.0   | [`worktree new`](docs/commands/new.md) creates a new branch and its worktree               | Available from source |
 | 0.4.0   | [`worktree remove`](docs/commands/remove.md) removes worktrees and local branches          | Available from source |
-| 0.5.0   | `worktree sync`                                                                            | Planned               |
+| 0.5.0   | [`worktree sync`](docs/commands/sync.md) updates worktrees from their base branches        | Available from source |
 | 0.6.0   | `worktree commit`                                                                          | Planned               |
 | TBD     | `worktree add` creates a worktree for an existing local or remote branch                   | Proposed name         |
 | TBD     | `worktree open` opens an existing worktree in your editor                                  | Planned               |

@@ -73,7 +73,13 @@ export class Output {
     return result;
   }
 
-  async git(root: string, args: string[], active: string, done: string) {
+  async git(
+    root: string,
+    args: string[],
+    active: string,
+    done: string,
+    env: NodeJS.ProcessEnv = {},
+  ) {
     return this.step(
       active,
       () =>
@@ -83,6 +89,7 @@ export class Output {
             stdio: ["ignore", "pipe", "pipe"],
             env: {
               ...process.env,
+              ...env,
               ...((!interactive || this.pathOnly) && { GIT_TERMINAL_PROMPT: "0" }),
             },
           });

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/zpresende/worktree/compare/v0.4.0...v0.5.0) · 2026-12-22
+
+### Added
+
+- Update the current checkout with `worktree sync`, select linked worktrees by branch or ticket, or use `--interactive` and `--all`. Preview changes with `--dry-run`.
+- Choose merge, rebase or fast-forward-only updates. Review published history before rebasing and get Git recovery instructions when a sync pauses.
+- Approve automatic lockfile repair, dependency installation and project-specific post-sync commands. Inspect the new settings with `worktree config`.
+
 ## [0.4.0](https://github.com/zpresende/worktree/compare/v0.3.0...v0.4.0) · 2026-12-22
 
 ### Added

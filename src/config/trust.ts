@@ -7,13 +7,20 @@ function fingerprint(data: unknown) {
   return createHash("sha256").update(JSON.stringify(data)).digest("hex");
 }
 
-// Store only the latest approved list per checkout family. A fresh clone at
+// Keep creation trust separate from the different sync plans in a checkout family. A fresh clone at
 // the same path must not inherit the previous repository's approval.
-export function commandTrust(main: string, commands: string[]) {
+export function commandTrust(
+  main: string,
+  commands: string[],
+  purpose: "create" | "sync" | "repair" = "create",
+) {
   const stat = statSync(join(main, ".git"));
   const id = fingerprint([main, stat.dev, stat.ino, stat.birthtimeMs]);
   const dir = join(homedir(), ".config", "worktree", "trust");
-  const file = join(dir, id);
+  const file = join(
+    dir,
+    purpose === "create" ? id : [id, purpose, fingerprint(commands)].join("-"),
+  );
   const digest = fingerprint(commands);
   return {
     approved() {

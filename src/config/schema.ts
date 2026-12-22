@@ -17,6 +17,10 @@ export const baseBranch = z
 const editor = z.enum(Object.keys(editors) as (keyof typeof editors)[]);
 const fallbackEditor = editor.exclude(["auto"]);
 const editorWindow = z.enum(["default", "existing", "new"]);
+const strategy = z.enum(["merge", "rebase", "ff-only"]);
+const commands = z
+  .array(z.string().refine((command) => !!command.trim() && !command.includes("\0")))
+  .optional();
 export const preferences = z.strictObject({
   editor,
   fallbackEditor: fallbackEditor.optional(),
@@ -24,6 +28,9 @@ export const preferences = z.strictObject({
   editorWindow,
   branchTypes: z.array(branchType).min(1),
   fetchBeforeCreate: z.boolean(),
+  syncStrategy: strategy,
+  autoResolveLockfiles: z.boolean(),
+  installDependenciesOnSync: z.boolean(),
   maxSlugLength: z.number().int().positive(),
 });
 export const globalConfig = preferences.partial();
@@ -41,9 +48,8 @@ export const projectConfig = globalConfig.extend({
     .regex(/^[a-z][a-z0-9]*$/i)
     .optional(),
   noTicketLabel: z.string().trim().pipe(branchType).nullable().optional(),
-  postCreateCommands: z
-    .array(z.string().refine((command) => !!command.trim() && !command.includes("\0")))
-    .optional(),
+  postCreateCommands: commands,
+  postSyncCommands: commands,
 });
 
 export type Preferences = z.infer<typeof preferences>;
@@ -66,6 +72,10 @@ export const settingHelp: Record<keyof Settings, string> = {
   worktreeDirectory: 'Enter a directory path such as "../{repo}-worktrees".',
   ticketPrefix: 'Enter a prefix such as "ACME" or omit this setting.',
   noTicketLabel: 'Use a label such as "NO-TICKET" or null for no label.',
+  syncStrategy: choices(strategy.options),
+  autoResolveLockfiles: "Use true or false.",
+  installDependenciesOnSync: "Use true or false.",
+  postSyncCommands: 'Use an array of commands such as ["pnpm run generate"] or [] for none.',
   postCreateCommands: 'Use an array of commands such as ["nvm use"] or [] for none.',
 };
 
@@ -75,6 +85,9 @@ export const defaults: Preferences = {
   editorWindow: "default",
   branchTypes: ["feature", "fix", "chore", "maintenance"],
   fetchBeforeCreate: true,
+  syncStrategy: "merge",
+  autoResolveLockfiles: true,
+  installDependenciesOnSync: true,
   maxSlugLength: 50,
 };
 

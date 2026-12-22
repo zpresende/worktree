@@ -149,6 +149,13 @@ async function projectOverrides(saved: Partial<Preferences>): Promise<Preference
     rows.push(
       "Fetch before creation".padEnd(labelWidth) + (saved.fetchBeforeCreate ? "Yes" : "No"),
     );
+  if (saved.syncStrategy) rows.push("Sync strategy".padEnd(labelWidth) + saved.syncStrategy);
+  if (saved.autoResolveLockfiles !== undefined)
+    rows.push("Resolve lockfiles".padEnd(labelWidth) + (saved.autoResolveLockfiles ? "Yes" : "No"));
+  if (saved.installDependenciesOnSync !== undefined)
+    rows.push(
+      "Install on sync".padEnd(labelWidth) + (saved.installDependenciesOnSync ? "Yes" : "No"),
+    );
   p.note(rows.join("\n"), "Global preferences");
   if (!configured.length) return [];
 
@@ -321,6 +328,13 @@ export async function projectWizard(root: string, main: string, saved?: Partial<
     p.log.info("No commands detected. Add any custom commands to postCreateCommands.");
     settings.postCreateCommands = [];
   }
+  if (
+    saved?.installDependenciesOnSync !== false &&
+    commands.some((c) => /^(npm|pnpm|bun|yarn) (ci|install)$/.test(c))
+  )
+    p.log.info(
+      "Worktree will also install dependencies after syncing when dependency files change.",
+    );
   const personal = answer(
     await p.select({
       message: "Who is the project configuration for?",

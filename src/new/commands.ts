@@ -105,12 +105,18 @@ done
 const useNode =
   'if ! type nvm >/dev/null 2>&1; then . "${NVM_DIR:-$HOME/.nvm}/nvm.sh" --no-use || false; fi; nvm use';
 
-export async function runCommands(path: string, commands: string[], out: Output, ask: boolean) {
+export async function runCommands(
+  path: string,
+  commands: string[],
+  out: Output,
+  ask: boolean,
+  sync?: { title: string; prerequisites: number },
+) {
   if (!commands.length) return { complete: true, env: process.env };
   const shell = session(path, out.verbose);
   let complete = true;
   try {
-    out.line("◇  Post-creation commands");
+    out.line("◇  " + (sync?.title ?? "Post-creation commands"));
     for (const cmd of commands) out.line("│  ○ " + visible(cmd));
     for (const [index, cmd] of commands.entries()) {
       const nvm = cmd === "nvm use";
@@ -127,7 +133,8 @@ export async function runCommands(path: string, commands: string[], out: Output,
         if (result.success) break;
         if (!out.verbose && result.output) console.error(result.output.trimEnd());
         console.error("Command failed: " + visible(cmd));
-        let decision = "Stop setup";
+        const stop = sync ? "Stop remaining commands" : "Stop setup";
+        let decision = stop;
         if (ask) {
           if (
             nvm &&
@@ -136,25 +143,34 @@ export async function runCommands(path: string, commands: string[], out: Output,
           ) {
             decision = await choose(
               "The requested Node version is missing. How would you like to continue?",
-              ["Install and use this version", "Continue with the current version", "Stop setup"],
-              "Stop setup",
+              [
+                "Install and use this version",
+                "Continue with the current version",
+                sync ? "Skip installation" : stop,
+              ],
+              sync ? "Skip installation" : stop,
             );
             if (decision === "Install and use this version") {
               command = "nvm install && nvm use";
               continue;
             }
+            if (decision === "Continue with the current version" && sync) break;
             if (decision === "Continue with the current version") decision = "Skip failed command";
           } else {
             decision = await choose("How would you like to continue?", [
               "Retry failed command",
               "Skip failed command",
-              "Stop setup",
+              stop,
             ]);
           }
         }
         if (decision === "Retry failed command") continue;
         complete = false;
-        if (decision === "Stop setup") {
+        if (
+          decision === stop ||
+          decision === "Skip installation" ||
+          (sync && index < sync.prerequisites)
+        ) {
           for (const remaining of commands.slice(index + 1))
             out.line("│  – Skipped " + visible(remaining));
           return { complete, env: shell.editorEnv };

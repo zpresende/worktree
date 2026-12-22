@@ -24,10 +24,22 @@ export async function pick(
     value: plan.tree.path,
     label: [name(plan, out), ...risks(plan, !!plan.keepReason)].join("  "),
   }));
+  const paths = await pickPaths(
+    options,
+    message,
+    initial.map((p) => p.tree.path),
+  );
+  return pool.filter((plan) => paths.includes(plan.tree.path));
+}
+export async function pickPaths(
+  options: { label: string; value: string; disabled?: boolean }[],
+  message: string,
+  initial: string[],
+) {
   const prompt = new AutocompletePrompt({
     options,
     multiple: true,
-    initialValue: initial.map((p) => p.tree.path),
+    initialValue: initial,
     filter: (input, option) => option.label.toLowerCase().includes(input.toLowerCase()),
     validate: (values) =>
       Array.isArray(values) && values.length ? undefined : "Select at least one worktree.",
@@ -41,9 +53,11 @@ export async function pick(
         rowPadding: 8,
         columnPadding: 3,
         style: (item, active) => {
-          const mark = this.selectedValues.includes(item.value)
-            ? p.S_CHECKBOX_SELECTED
-            : p.S_CHECKBOX_INACTIVE;
+          const mark = item.disabled
+            ? "–"
+            : this.selectedValues.includes(item.value)
+              ? p.S_CHECKBOX_SELECTED
+              : p.S_CHECKBOX_INACTIVE;
           return styleText(active ? "cyan" : "dim", mark + " " + item.label);
         },
       });
@@ -65,7 +79,7 @@ export async function pick(
     prompt.isNavigating = true;
   });
   const paths = answer(await prompt.prompt());
-  return pool.filter((plan) => Array.isArray(paths) && paths.includes(plan.tree.path));
+  return Array.isArray(paths) ? paths : [];
 }
 
 function show(action: Action, out: Output, detail: boolean) {

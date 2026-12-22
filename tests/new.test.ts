@@ -109,6 +109,7 @@ test("ticket parsing and normalization share the same branch generator", () => {
     ...defaults,
     worktreeDirectory: defaultDirectory,
     postCreateCommands: [],
+    postSyncCommands: [],
     baseBranch: "main",
     noTicketLabel: null,
   };
