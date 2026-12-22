@@ -1,0 +1,42 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { baseBranches, configName, tracked, type Repository } from "../utils/git";
+import { hasConfig, readSettings } from "./files";
+import { defaultDirectory, defaults, type Settings } from "./schema";
+
+function findProjectConfig({ root, main }: Repository) {
+  const local = join(root, configName);
+  if (hasConfig(local)) return local;
+  if (root === main || tracked(root)) return;
+  // Only personal configurations are shared across linked worktrees.
+  const fallback = join(main, configName);
+  if (hasConfig(fallback) && !tracked(main)) return fallback;
+}
+
+// Keep absent files distinct from empty files so setup can offer to create them.
+export function loadConfiguration(repo?: Repository) {
+  const globalPath = join(homedir(), ".config", "worktree", "config.json");
+  const global = hasConfig(globalPath) ? readSettings(globalPath, true) : undefined;
+  const projectPath = repo && findProjectConfig(repo);
+  const project = projectPath ? readSettings(projectPath, false) : undefined;
+  const settings = { ...defaults, ...global, ...project };
+  return { globalPath, global, projectPath, project, settings };
+}
+
+export function resolveConfiguration(repo?: Repository) {
+  const { globalPath, global, projectPath, project, settings } = loadConfiguration(repo);
+  const values = {
+    worktreeDirectory: defaultDirectory,
+    noTicketLabel: null,
+    postCreateCommands: [],
+    ...settings,
+    baseBranch: settings.baseBranch ?? (repo && baseBranches(repo.main).detected),
+  };
+  function source(key: keyof Settings) {
+    if (project && Object.hasOwn(project, key)) return "Project";
+    if (global && Object.hasOwn(global, key)) return "Global";
+    if (key === "baseBranch" && repo) return "Detected";
+    return "Default";
+  }
+  return { values, source, globalPath: global && globalPath, projectPath };
+}

@@ -130,10 +130,13 @@ function defaultTextEditor(): string | undefined {
   return result.status === 0 ? result.stdout.trim() || undefined : undefined;
 }
 
+export function detectedEditorName(fallback?: KnownEditor) {
+  return resolveEditor("auto", fallback).name ?? defaultTextEditor() ?? "System default";
+}
+
 export function editorLabel(editor: Editor, fallback?: KnownEditor) {
   if (editor !== "auto") return editors[editor];
-  const name = resolveEditor("auto", fallback).name ?? defaultTextEditor() ?? "System default";
-  return `${editors.auto} (${name})`;
+  return `${editors.auto} (${detectedEditorName(fallback)})`;
 }
 
 export function fallbackOptions() {

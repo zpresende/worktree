@@ -45,10 +45,12 @@ const inherit: Step = [globalPrompt, enter];
 const override: Step = [globalPrompt, down + enter];
 const basePrompt = "Which base branch should new worktrees use?";
 const directoryPrompt = "Where should new worktrees be created?";
-function details(prefix = ""): Step[] {
+const labelPrompt = "Branch label for work without a ticket (optional)";
+function details(prefix = "", label = ""): Step[] {
   return [
     [directoryPrompt, enter],
     ["Ticket prefix", prefix + enter],
+    ...(prefix ? [[labelPrompt, label + enter] as Step] : []),
   ];
 }
 
@@ -269,6 +271,8 @@ test("first setup previews, saves and opens both files with preferences only in 
   expect(output).toContain("● All projects (create a global configuration)");
   expect(output).toContain("○ This project only");
   expect(output).toContain("The remaining settings apply only to this project.");
+  expect(output).toContain("Run worktree config to see all settings");
+  expect(output).toContain(labelPrompt);
   expect(output).toContain("→ ../sample repo-worktrees");
   expect(output).toContain("Press Enter to skip");
   expect(output).toContain("No commands detected.");
@@ -389,6 +393,7 @@ test("project setup shows global preferences first and inherits them without cop
   expect(summary).toMatch(/Editor window +Existing window/);
   expect(summary).toMatch(/Branch types +feature, fix/);
   expect(summary).not.toContain("Ticket prefix");
+  expect(output).not.toContain(labelPrompt);
   expect(output).toContain("Using main as the base branch.");
   expect(output).not.toContain(basePrompt);
   expect(output).not.toContain("Choose another branch…");
@@ -397,6 +402,14 @@ test("project setup shows global preferences first and inherits them without cop
     worktreeDirectory: "../{repo}-worktrees",
     postCreateCommands: [],
   });
+});
+
+test("setup shows an inherited slug limit without prompting for it or copying it", async () => {
+  writeGlobal({ editor: "zed", openInEditor: false, branchTypes: ["fix"], maxSlugLength: 65 });
+  const output = await run([inherit, ...details("APP", "NO-JIRA"), personal, save]);
+  expect(output).toMatch(/Max slug length +65/);
+  expect(json(local).noTicketLabel).toBe("NO-JIRA");
+  expect(json(local)).not.toHaveProperty("maxSlugLength");
 });
 
 test("both arrow keys move the base branch selection when alternatives exist", async () => {
@@ -453,6 +466,7 @@ for (const [key, search, branch] of [
         ["../{repo}-worktrees", "/team"],
         ["→ ../sample repo-worktrees/team", enter],
         ["Ticket prefix (optional, e.g. ACME for ACME-123)", "ACME" + enter],
+        [labelPrompt, "NO-TICKET" + enter],
         personal,
         save,
       ],
@@ -466,6 +480,7 @@ for (const [key, search, branch] of [
       baseBranch: branch,
       worktreeDirectory: "../{repo}-worktrees/team",
       ticketPrefix: "ACME",
+      noTicketLabel: "NO-TICKET",
       postCreateCommands: [],
     });
   });
@@ -871,7 +886,9 @@ test("project setup flags obsolete keys and explains invalid project values", as
   for (const key of ["base", "directory", "postCreate"]) {
     expect(output).toContain(`"${key}" — Unknown setting.`);
   }
-  expect(output).toContain("baseBranch, worktreeDirectory, ticketPrefix, postCreateCommands");
+  expect(output).toContain(
+    "baseBranch, worktreeDirectory, ticketPrefix, noTicketLabel, postCreateCommands",
+  );
   expect(output).toContain('"baseBranch" — Enter a branch name');
   expect(output).toContain('"worktreeDirectory" — Enter a directory path');
   expect(output).toContain('"ticketPrefix" — Enter a prefix');

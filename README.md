@@ -2,7 +2,7 @@
 
 Worktree is a command-line tool for configuring Git worktrees. Choose your editor and branch types once, then set the base branch, directory and setup commands for each project.
 
-**Current scope · 0.1.0** — The interactive wizards create and open configuration files. Worktree creation and management are on the [roadmap](#roadmap). Setup never runs the commands it saves.
+**[v0.2.0](CHANGELOG.md)** — Use `worktree setup` to create or open configuration files and `worktree config` to inspect your effective settings. Worktree creation and management are on the [roadmap](#roadmap). Setup never runs the commands it saves.
 
 ## Getting started
 
@@ -31,6 +31,26 @@ Run the same command again to open an existing file without replacing it. Add `-
 
 The local launcher runs the TypeScript source without changing the current directory. For a standalone binary, run `bun run build` and use `dist/worktree`. The binary includes the Bun runtime and dependencies. Project setup still needs Git. Neither approach installs a command on your PATH.
 
+## Inspect your configuration
+
+Run `worktree config` from anywhere inside a checkout, including a linked worktree. If you're using the launcher from the example above, run `"$cli" config`.
+
+```text
+◇  Branch naming
+│  branchTypes         feature, fix, chore, maintenance  Global
+│  ticketPrefix        ACME                              Project
+│  noTicketLabel       null                              Default
+│  maxSlugLength       50                                Default
+```
+
+The report starts with the configuration files it found. If there are none, it shows which setup command to run and still lists every available setting.
+
+Each row shows the effective value and its source. **Project** overrides **Global**. **Detected** means Git supplied the base branch because the project didn't specify one. **Default** marks built-in settings. For example, `auto (Zed)` shows the editor detected for this terminal, while the source describes where the `auto` preference came from.
+
+The report shows the number of post-creation commands. It never runs those commands, opens an editor, fetches branches or writes configuration files.
+
+Use `worktree config --global` to see just the global preferences and their defaults. Outside a Git repository, `worktree config` shows global preferences alongside the project defaults. Inside a repository it resolves a missing base branch using the same local Git references as setup.
+
 ## Configuration keys
 
 The global file sets your defaults. A project can override any preference by using the same key in `.worktree.json`. Remove an override to inherit the global preference again.
@@ -42,9 +62,11 @@ The global file sets your defaults. A project can override any preference by usi
 | `openInEditor`       | Global or project | `true` to open new worktrees automatically or `false` to leave them closed                       |
 | `editorWindow`       | Global or project | `"default"`, `"existing"` or `"new"`                                                             |
 | `branchTypes`        | Global or project | One or more branch types, such as `["feature", "fix"]`. A project list replaces the global list. |
+| `maxSlugLength`      | Global or project | A positive integer limiting the title portion of a branch name. The default is `50`.             |
 | `baseBranch`         | Project only      | The starting branch, such as `"origin/main"`                                                     |
 | `worktreeDirectory`  | Project only      | The parent directory for new worktrees, such as `"../{repo}-worktrees"`                          |
 | `ticketPrefix`       | Project only      | An optional prefix, such as `"ACME"` for ticket `ACME-123`                                       |
+| `noTicketLabel`      | Project only      | A label such as `"NO-TICKET"` for branches without tickets. Omit it or use `null` for no label.  |
 | `postCreateCommands` | Project only      | Commands in execution order, such as `["nvm use", "pnpm install"]`, or `[]` for none             |
 
 When you reopen a file, setup reports invalid entries and keeps using valid settings. It leaves the file unchanged so you can correct it in your editor.
@@ -58,7 +80,8 @@ Choose **All projects** during project setup or run `"$cli" setup --global` sepa
   "editor": "auto",
   "openInEditor": true,
   "editorWindow": "default",
-  "branchTypes": ["feature", "fix", "chore", "maintenance"]
+  "branchTypes": ["feature", "fix", "chore", "maintenance"],
+  "maxSlugLength": 50
 }
 ```
 
@@ -75,6 +98,8 @@ If the fallback is missing or unavailable, Auto-detect checks `VISUAL`, then `ED
 - `"new"` opens a new window.
 
 In either wizard, select **Add custom types…** to enter comma-separated branch types. Press Tab or → in the empty field to fill in `hotfix, release, refactor`. You can edit the list before pressing Enter to confirm.
+
+To customize `maxSlugLength`, edit either configuration file directly. Setup leaves this advanced setting out of the wizard. The limit excludes the branch type and ticket ID.
 
 ## Project settings
 
@@ -97,7 +122,7 @@ For example, a project that inherits all its preferences and has an NVM version 
 
 - Setup uses the detected base branch automatically when there are no alternatives. Otherwise, press Enter to accept the displayed branch or select **Choose another branch…** to search local and remote-tracking branches. Setup checks the local `origin/HEAD` target, then `origin/develop`, `origin/main`, `origin/master` and the main checkout's current branch, in that order. It saves the selected branch name without fetching.
 - Press Enter to use `../{repo}-worktrees`, press Tab or → to edit the default, or type your own directory. As you type, the preview replaces `{repo}` with the main checkout's name. Setup saves the template without creating a directory.
-- For tickets like `ACME-123`, enter `ACME` as the ticket prefix. Press Enter to skip this step.
+- For tickets like `ACME-123`, enter `ACME` as the ticket prefix. Setup then offers an optional label for work without a ticket. Press Enter to omit the label. You can also set `noTicketLabel` manually without a prefix. Start with a letter or digit and use letters, digits, hyphens or underscores.
 - Setup suggests commands from `.nvmrc`, package manager metadata, lockfiles, and the package's setup script. All suggestions start checked. Deselect any or all of them. You can edit the array after saving. Setup never executes these commands.
 
 **Just me** is the default. It writes the config in the main checkout and uses Git's local exclude file to keep it untracked. Linked worktrees can open that config when they have no config of their own. Local ignore rules do not protect files already tracked by Git.
@@ -118,17 +143,20 @@ bun run test:compiled
 
 The tests drive the CLI through a Bun pseudoterminal with a temporary home directory, disposable Git repositories and a stand-in editor. `test:compiled` builds the executable and runs the same suite against it.
 
+## Versioning
+
+Before v1.0.0, new commands, features and breaking changes increment the minor version. Bug fixes and small refinements increment the patch version. Each version has an annotated Git tag such as `v0.2.0` and an entry in the [changelog](CHANGELOG.md).
+
 ## Roadmap
 
-| Version | Command or milestone                           | Status                |
-| ------- | ---------------------------------------------- | --------------------- |
-| 0.1.0   | `worktree setup` and `worktree setup --global` | Available from source |
-| 0.2.0   | `worktree new`                                 | Planned               |
-| 0.3.0   | `worktree remove`                              | Planned               |
-| 0.4.0   | `worktree sync`                                | Planned               |
-| 0.5.0   | `worktree commit`                              | Planned               |
-| 1.0.0   | Stable CLI and installation                    | Planned               |
-
-For v1.0.0, we plan to automate verification on macOS and Linux with GitHub Actions.
+| Version | Command or milestone                                           | Status                |
+| ------- | -------------------------------------------------------------- | --------------------- |
+| 0.1.0   | `worktree setup` for global and project settings               | Available from source |
+| 0.2.0   | `worktree config` and configuration resolution                 | Available from source |
+| 0.3.0   | `worktree new`                                                 | Planned               |
+| 0.4.0   | `worktree remove`                                              | Planned               |
+| 0.5.0   | `worktree sync`                                                | Planned               |
+| 0.6.0   | `worktree commit`                                              | Planned               |
+| 1.0.0   | Stable CLI, installation and GitHub Actions on macOS and Linux | Planned               |
 
 Future distribution plans include standalone binaries for macOS and Linux on ARM64 and x64 through GitHub Releases, followed by Homebrew support.

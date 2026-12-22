@@ -1,44 +1,29 @@
-import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import * as p from "@clack/prompts";
-import { createConfigs, hasConfig, readSettings, type ConfigFile } from "../config/files";
-import { defaults, globalConfig, projectConfig } from "../config/schema";
+import { createConfigs, type ConfigFile } from "../config/files";
+import { loadConfiguration } from "../config/resolve";
+import { globalConfig, projectConfig } from "../config/schema";
 import { confirmSave, preferences, projectWizard } from "../prompts/setup";
 import { displayPath } from "../utils/display-path";
-import { configName, repository, tracked } from "../utils/git";
+import { configName, findRepository, tracked } from "../utils/git";
 import { openConfig } from "../utils/editor";
 
 type Options = { global?: boolean; open: boolean };
 
-function existingProject(root: string, main: string) {
-  const local = join(root, configName);
-  const exists = hasConfig(local);
-  if (tracked(root)) {
-    if (!exists) throw new Error("Restore the tracked configuration before running setup.");
-    console.warn(`${local} is already tracked. Local ignore rules cannot hide tracked changes.`);
-  }
-  if (exists) return local;
-  const fallback = join(main, configName);
-  if (root !== main && hasConfig(fallback) && !tracked(main)) return fallback;
-}
-
 export async function setup(options: Options) {
-  const globalPath = join(homedir(), ".config", "worktree", "config.json");
-  const repo = options.global ? undefined : repository();
-  const saved = repo && hasConfig(globalPath) ? readSettings(globalPath, true) : undefined;
-  const inherited = { ...defaults, ...saved };
-  const existing = repo
-    ? existingProject(repo.root, repo.main)
-    : hasConfig(globalPath) && globalPath;
+  const repo = options.global ? undefined : findRepository();
+  if (!options.global && !repo) throw new Error("Run project setup inside a Git repository.");
+  const { globalPath, global: saved, projectPath, settings } = loadConfiguration(repo);
+  if (repo && tracked(repo.root)) {
+    if (!projectPath) throw new Error("Restore the tracked configuration before running setup.");
+    console.warn(
+      `${projectPath} is already tracked. Local ignore rules cannot hide tracked changes.`,
+    );
+  }
+  const existing = repo ? projectPath : saved && globalPath;
   if (existing) {
     console.log(`Using existing configuration: ${displayPath(existing)}`);
-    const settings = readSettings(existing, !repo);
-    if (options.open)
-      openConfig(
-        existing,
-        settings.editor ?? inherited.editor,
-        settings.fallbackEditor ?? inherited.fallbackEditor,
-      );
+    if (options.open) openConfig(existing, settings.editor, settings.fallbackEditor);
     return;
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -76,9 +61,10 @@ export async function setup(options: Options) {
     return;
   }
   createConfigs(files);
+  p.log.info("Run worktree config to see all settings and where they come from.");
   p.outro("Setup complete.");
   if (action === "saveAndOpen") {
-    const effective = files.reduce((prefs, file) => ({ ...prefs, ...file.settings }), inherited);
+    const effective = files.reduce((prefs, file) => ({ ...prefs, ...file.settings }), settings);
     for (const { path } of files) openConfig(path, effective.editor, effective.fallbackEditor);
   }
 }

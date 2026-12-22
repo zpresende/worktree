@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { version } from "../package.json";
+import { config } from "./commands/config";
 import { setup } from "./commands/setup";
 import { Cancelled } from "./prompts/setup";
 
@@ -7,6 +8,11 @@ const program = new Command()
   .name("worktree")
   .version(version)
   .description("Configure Git worktree preferences");
+program
+  .command("config")
+  .description("Show effective settings and where they come from")
+  .option("--global", "Show global preferences and their defaults only")
+  .action(config);
 program
   .command("setup")
   .description("Create a configuration or open the existing file")

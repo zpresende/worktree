@@ -1,6 +1,6 @@
 {
   "name": "worktree",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A CLI for creating and managing Git worktrees with configurable workflows, editor integration and project-specific preferences.",
   "private": true,
   "packageManager": "bun@1.4.3",

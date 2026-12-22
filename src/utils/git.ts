@@ -19,12 +19,23 @@ function git(cwd: string, args: string[], allowMissing = false) {
   return result.stdout.replace(/\n$/, "");
 }
 
-export function repository() {
-  const root = git(process.cwd(), ["rev-parse", "--show-toplevel"]);
+export type Repository = { root: string; main: string };
+
+export function findRepository(): Repository | undefined {
+  const result = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    encoding: "utf8",
+    env: { ...process.env, LC_ALL: "C" },
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    if (result.stderr.startsWith("fatal: not a git repository")) return;
+    throw new Error(result.stderr.trim() || "Could not locate the Git repository.");
+  }
+  const root = result.stdout.replace(/\n$/, "");
   // Git lists the main checkout first. NUL separators also support spaces in paths.
   const [record] = git(root, ["worktree", "list", "--porcelain", "-z"]).split("\0\0");
   if (!record?.startsWith("worktree ") || record.split("\0").includes("bare")) {
-    throw new Error("Project setup needs a non-bare main checkout.");
+    throw new Error("Project settings require a non-bare main checkout.");
   }
   const main = record.slice("worktree ".length, record.indexOf("\0"));
   return { root, main };

@@ -1,7 +1,15 @@
 import * as p from "@clack/prompts";
 import { basename, dirname } from "node:path";
 import type { ConfigFile } from "../config/files";
-import { branchType, defaults, editors, type Preferences, type Settings } from "../config/schema";
+import {
+  branchType,
+  defaultDirectory,
+  defaults,
+  editors,
+  projectConfig,
+  type Preferences,
+  type Settings,
+} from "../config/schema";
 import { detectCommands } from "../utils/detect";
 import { displayPath } from "../utils/display-path";
 import {
@@ -134,7 +142,10 @@ async function projectOverrides(saved: Partial<Preferences>): Promise<Preference
     const wrapped = Bun.wrapAnsi(text, valueWidth).replaceAll("\n", "\n" + " ".repeat(labelWidth));
     return label.padEnd(labelWidth) + wrapped;
   });
+  if (saved.maxSlugLength !== undefined)
+    rows.push("Max slug length".padEnd(labelWidth) + saved.maxSlugLength);
   p.note(rows.join("\n"), "Global preferences");
+  if (!configured.length) return [];
 
   const override = answer(
     await p.select({
@@ -250,26 +261,38 @@ export async function projectWizard(root: string, main: string, saved?: Partial<
   const answers = await preferences(saved, overrides);
   if (scope === "global") p.log.info("The remaining settings apply only to this project.");
   const baseBranch = await chooseBase(main);
-  const template = "../{repo}-worktrees";
   const directoryPrompt = new SuggestedTextPrompt({
     message: "Where should new worktrees be created?",
-    suggestion: template,
-    defaultValue: template,
+    suggestion: defaultDirectory,
+    defaultValue: defaultDirectory,
     preview: (value) =>
       value.includes("{repo}") ? value.replaceAll("{repo}", () => basename(main)) : undefined,
   });
-  const worktreeDirectory = answer(await directoryPrompt.prompt())?.trim() || template;
+  const worktreeDirectory = answer(await directoryPrompt.prompt())?.trim() || defaultDirectory;
   const ticketPrefix = answer(
     await p.text({
       message: "Ticket prefix (optional, e.g. ACME for ACME-123)",
       placeholder: "Press Enter to skip",
     }),
   ).trim();
+  const noTicketLabel =
+    ticketPrefix &&
+    answer(
+      await p.text({
+        message: "Branch label for work without a ticket (optional)",
+        placeholder: "e.g. NO-TICKET or NO-JIRA · Press Enter to skip",
+        validate: (value) =>
+          !value?.trim() || projectConfig.shape.noTicketLabel.safeParse(value).success
+            ? undefined
+            : "Start with a letter or digit. Use letters, digits, hyphens or underscores.",
+      }),
+    ).trim();
   const settings: Settings = {
     ...(scope === "project" && answers),
     baseBranch,
     worktreeDirectory,
     ...(ticketPrefix && { ticketPrefix }),
+    ...(noTicketLabel && { noTicketLabel }),
   };
 
   const options = detectCommands(root);
