@@ -106,20 +106,17 @@ For example, a project that inherits all its preferences and has an NVM version 
 
 ## Development and verification
 
-Run `bun run check` to lint the TypeScript files with Oxlint, check formatting with Oxfmt, and run TypeScript's type checker. This command leaves files unchanged. Use `bun run lint:fix` for automatic lint fixes and `bun run format` to apply formatting.
+Run the checks and both test suites locally before pushing changes.
 
 ```sh
-bun run dev setup --help
-bun run lint
-bun run format:check
-bun run typecheck
+bun run check
 bun test
 bun run test:compiled
 ```
 
-The tests drive the CLI through a Bun pseudoterminal with a temporary home directory, disposable Git repositories and a stand-in editor. `test:compiled` builds the executable and runs the same suite against it.
+`bun run check` runs Oxlint, Oxfmt and TypeScript's type checker without changing files. Use `bun run lint:fix` for automatic lint fixes and `bun run format` to apply formatting.
 
-GitHub Actions runs these checks on macOS and Linux for pushes and pull requests.
+The tests drive the CLI through a Bun pseudoterminal with a temporary home directory, disposable Git repositories and a stand-in editor. `test:compiled` builds the executable and runs the same suite against it.
 
 ## Roadmap
 
@@ -131,5 +128,7 @@ GitHub Actions runs these checks on macOS and Linux for pushes and pull requests
 | 0.4.0   | `worktree sync`                                | Planned               |
 | 0.5.0   | `worktree commit`                              | Planned               |
 | 1.0.0   | Stable CLI and installation                    | Planned               |
+
+For v1.0.0, we plan to automate verification on macOS and Linux with GitHub Actions.
 
 Future distribution plans include standalone binaries for macOS and Linux on ARM64 and x64 through GitHub Releases, followed by Homebrew support.
