@@ -1,4 +1,5 @@
 import { registerNew } from "./commands/new";
+import { registerRemove } from "./commands/remove";
 import { Command } from "commander";
 import { version } from "../package.json";
 import { config } from "./commands/config";
@@ -8,8 +9,9 @@ import { Cancelled } from "./prompts/setup";
 const program = new Command()
   .name("worktree")
   .version(version)
-  .description("Create and configure Git worktrees");
+  .description("Create, remove and configure Git worktrees");
 registerNew(program);
+registerRemove(program);
 program
   .command("config")
   .description("Show effective settings and where they come from")

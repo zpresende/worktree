@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 export const configName = ".worktree.json";
 
 export function git(cwd: string, args: string[], allowMissing = false) {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (result.error) throw result.error;
   if (allowMissing && result.status === 1) return "";
   if (result.status !== 0) throw new Error(result.stderr.trim() || `git ${args[0]} failed`);

@@ -1,8 +1,8 @@
 # Worktree
 
-Worktree is a command-line tool for creating and configuring Git worktrees. Choose your editor and branch types once, then set the base branch, directory and setup commands for each project.
+Worktree is a command-line tool for creating, configuring and removing Git worktrees. Choose your editor and branch types once, then set the base branch, directory and setup commands for each project.
 
-**[v0.3.0](CHANGELOG.md)** — Create a branch in its own directory with [`worktree new`](docs/commands/new.md). Setup is optional. Use `worktree setup` to save preferences and `worktree config` to inspect them.
+**[v0.4.0](CHANGELOG.md)** — Create a branch in its own directory with [`worktree new`](docs/commands/new.md) and clean up with [`worktree remove`](docs/commands/remove.md). Setup is optional. Use `worktree setup` to save preferences and `worktree config` to inspect them.
 
 ## Getting started
 
@@ -52,6 +52,28 @@ Worktree shows nearby directories relative to where you ran the command, with at
 - Use `--print-path` for scripts. Supply all required arguments and check the exit code before using the path. On success stdout contains just the absolute path and a newline.
 
 Run `"$cli" new --help` for all options. The [command reference](docs/commands/new.md) covers naming, conflicting branches, approval, recovery and exit codes.
+
+## Remove worktrees
+
+Run `"$cli" remove` from a different checkout to choose worktrees. Type to filter, press Space to select one or more entries and press Enter to review. You can also supply exact branch names or ticket IDs. A numeric ticket requires a project prefix.
+
+```sh
+"$cli" remove ACME-123 --dry-run
+"$cli" rm ACME-123 --keep-branch
+"$cli" rm -anv
+```
+
+If both `ACME-123` and `feature/ACME-123-add-search` exist, the ticket matches both worktrees. Choose one interactively or supply the full local ref, such as `refs/heads/ACME-123`. Ambiguous targets stop unattended removal, even with `-fy`.
+
+By default, removal deletes the entire directory, its Git registration and the local branch, including that branch's repository-local settings. **`--keep-branch` preserves the branch, commits and tracking settings.** Save any uncommitted files you need first. The CLI keeps remote branches and checks publication against cached remote-tracking refs without fetching.
+
+- `-n, --dry-run` previews the plan. Add `-v, --verbose` for absolute paths and full file lists.
+- `-a, --all` considers only registered worktrees inside `worktreeDirectory`. The main checkout and your current worktree are always protected. Review the reasons for any skips.
+- `-k, --keep-branch` keeps the local branch so you can return to it later.
+- `-y, --yes` skips ordinary confirmation. Scripts must supply explicit targets or `--all` and use `--yes` for actual removal.
+- `-f, --force` allows discarding uncommitted changes. Combining it with `--yes` requires one explicit, unambiguous worktree. Neither flag approves deleting unpublished commits.
+
+See the [removal reference](docs/commands/remove.md) for ignored files, safety checks, partial cleanup and exit codes.
 
 ## Inspect your configuration
 
@@ -173,17 +195,19 @@ Before v1.0.0, new commands, features and breaking changes increment the minor v
 
 ## Roadmap
 
-| Version | Command or milestone                                                         | Status                |
-| ------- | ---------------------------------------------------------------------------- | --------------------- |
-| 0.1.0   | `worktree setup` for global and project settings                             | Available from source |
-| 0.2.0   | `worktree config` and configuration resolution                               | Available from source |
-| 0.3.0   | [`worktree new`](docs/commands/new.md) creates a new branch and its worktree | Available from source |
-| 0.4.0   | `worktree remove`                                                            | Planned               |
-| 0.5.0   | `worktree sync`                                                              | Planned               |
-| 0.6.0   | `worktree commit`                                                            | Planned               |
-| TBD     | `worktree add` creates a worktree for an existing local or remote branch     | Proposed name         |
-| TBD     | `worktree open` opens an existing worktree in your editor                    | Planned               |
-| TBD     | `worktree run` reruns setup commands in an existing worktree                 | Planned               |
-| 1.0.0   | Stable CLI, installation and GitHub Actions on macOS and Linux               | Planned               |
+| Version | Command or milestone                                                                       | Status                |
+| ------- | ------------------------------------------------------------------------------------------ | --------------------- |
+| 0.1.0   | `worktree setup` for global and project settings                                           | Available from source |
+| 0.2.0   | `worktree config` and configuration resolution                                             | Available from source |
+| 0.3.0   | [`worktree new`](docs/commands/new.md) creates a new branch and its worktree               | Available from source |
+| 0.4.0   | [`worktree remove`](docs/commands/remove.md) removes worktrees and local branches          | Available from source |
+| 0.5.0   | `worktree sync`                                                                            | Planned               |
+| 0.6.0   | `worktree commit`                                                                          | Planned               |
+| TBD     | `worktree add` creates a worktree for an existing local or remote branch                   | Proposed name         |
+| TBD     | `worktree open` opens an existing worktree in your editor                                  | Planned               |
+| TBD     | `worktree run` reruns setup commands in an existing worktree                               | Planned               |
+| TBD     | [`worktree remove --merged`](docs/commands/remove.md#future-scope) filters by merge status | Planned               |
+| TBD     | `worktree prune` cleans up stale worktree registrations                                    | Proposed              |
+| 1.0.0   | Stable CLI, installation and GitHub Actions on macOS and Linux                             | Planned               |
 
 Future distribution plans include standalone binaries for macOS and Linux on ARM64 and x64 through GitHub Releases, followed by Homebrew support.

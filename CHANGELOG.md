@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0](https://github.com/zpresende/worktree/compare/v0.3.0...v0.4.0) · 2026-12-22
+
+### Added
+
+- Remove linked worktrees and their local branches with `worktree remove` or `worktree rm`. Select multiple worktrees interactively or supply branch names and tickets.
+- Preview removal with `--dry-run`, preserve local branches with `--keep-branch` and limit bulk cleanup to the configured directory with `--all`.
+- Review local changes, ignored files and unpublished commits before removal. Recheck each target before deleting it and report any incomplete cleanup.
+- Resolve ticket collisions interactively or specify an exact local ref such as `refs/heads/ACME-123`. Deleting a branch clears its repository-local settings so a recreated branch starts without its old upstream.
+
 ## [0.3.0](https://github.com/zpresende/worktree/compare/v0.2.0...v0.3.0) · 2026-12-22
 
 ### Added
