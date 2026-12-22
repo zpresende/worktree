@@ -19,7 +19,16 @@ export function loadConfiguration(repo?: Repository, strict = false) {
   const global = hasConfig(globalPath) ? readSettings(globalPath, true, strict) : undefined;
   const projectPath = repo && findProjectConfig(repo);
   const project = projectPath ? readSettings(projectPath, false, strict) : undefined;
-  const settings = { ...defaults, ...global, ...project };
+  const settings = {
+    ...defaults,
+    ...global,
+    ...project,
+    commitTypeMap: {
+      ...defaults.commitTypeMap,
+      ...global?.commitTypeMap,
+      ...project?.commitTypeMap,
+    },
+  };
   return { globalPath, global, projectPath, project, settings };
 }
 
@@ -33,7 +42,12 @@ export function resolveConfiguration(repo?: Repository, strict = false) {
     ...settings,
     baseBranch: settings.baseBranch ?? (repo && baseBranches(repo.main).detected),
   };
-  function source(key: keyof Settings) {
+  function source(key: keyof Settings, mapping?: string) {
+    if (mapping !== undefined) {
+      if (Object.hasOwn(project?.commitTypeMap ?? {}, mapping)) return "Project";
+      if (Object.hasOwn(global?.commitTypeMap ?? {}, mapping)) return "Global";
+      return "Default";
+    }
     if (project && Object.hasOwn(project, key)) return "Project";
     if (global && Object.hasOwn(global, key)) return "Global";
     if (key === "baseBranch" && repo) return "Detected";

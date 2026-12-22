@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.0](https://github.com/zpresende/worktree/compare/v0.5.0...v0.6.0) · 2026-12-22
+
+### Added
+
+- Create or amend a commit in the current checkout with `worktree commit`. Infer the commit type and ticket from the branch or edit the message interactively.
+- Commit staged changes by default, select individual files or use `--all` to include new unignored files. Review partially staged changes before adding the remaining edits.
+- Preview the message and changes with `--dry-run` without running hooks or external Git filters. Real commits respect Git hooks and signing preferences.
+- Confirm direct commits to the base branch and review amendments that could rewrite published history. Worktree blocks amendments on the base branch and never pushes automatically.
+- Customize commit types, branch mappings, ticket placement and subject length warnings globally or per project. Inspect effective settings with `worktree config`.
+
 ## [0.5.0](https://github.com/zpresende/worktree/compare/v0.4.0...v0.5.0) · 2026-12-22
 
 ### Added

@@ -17,6 +17,7 @@ export const baseBranch = z
 const editor = z.enum(Object.keys(editors) as (keyof typeof editors)[]);
 const fallbackEditor = editor.exclude(["auto"]);
 const editorWindow = z.enum(["default", "existing", "new"]);
+const ticketPosition = z.enum(["scope", "prefix", "suffix"]);
 const strategy = z.enum(["merge", "rebase", "ff-only"]);
 const commands = z
   .array(z.string().refine((command) => !!command.trim() && !command.includes("\0")))
@@ -27,6 +28,10 @@ export const preferences = z.strictObject({
   openInEditor: z.boolean(),
   editorWindow,
   branchTypes: z.array(branchType).min(1),
+  commitTypes: z.array(branchType).min(1),
+  commitTypeMap: z.record(branchType, branchType),
+  commitTicketPosition: ticketPosition,
+  maxCommitSubjectLength: z.number().int().positive().nullable(),
   fetchBeforeCreate: z.boolean(),
   syncStrategy: strategy,
   autoResolveLockfiles: z.boolean(),
@@ -66,6 +71,10 @@ export const settingHelp: Record<keyof Settings, string> = {
   openInEditor: "Use true or false.",
   editorWindow: choices(editorWindow.options),
   branchTypes: 'Provide at least one branch type, for example ["feature", "fix"].',
+  commitTypes: 'Provide at least one commit type, for example ["feat", "fix"].',
+  commitTypeMap: 'Map branch types to commit types, for example {"feature": "feat"}.',
+  commitTicketPosition: choices(ticketPosition.options),
+  maxCommitSubjectLength: "Use a positive whole number or null to disable the warning.",
   fetchBeforeCreate: "Use true or false.",
   maxSlugLength: "Use a positive whole number, such as 50.",
   baseBranch: 'Enter a branch name such as "main" or "origin/main".',
@@ -84,6 +93,22 @@ export const defaults: Preferences = {
   openInEditor: true,
   editorWindow: "default",
   branchTypes: ["feature", "fix", "chore", "maintenance"],
+  commitTypes: [
+    "feat",
+    "fix",
+    "chore",
+    "docs",
+    "style",
+    "refactor",
+    "perf",
+    "test",
+    "build",
+    "ci",
+    "revert",
+  ],
+  commitTypeMap: { feature: "feat", bugfix: "fix", hotfix: "fix", maintenance: "chore" },
+  commitTicketPosition: "scope",
+  maxCommitSubjectLength: 72,
   fetchBeforeCreate: true,
   syncStrategy: "merge",
   autoResolveLockfiles: true,

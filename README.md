@@ -1,8 +1,8 @@
 # Worktree
 
-Worktree is a command-line tool for creating, configuring, synchronizing and removing Git worktrees. Choose your editor and branch types once, then set the base branch, directory and setup commands for each project.
+Worktree is a command-line tool for managing Git worktrees and committing changes in them. Choose your editor and branch types once, then set the base branch, directory and setup commands for each project.
 
-**[v0.5.0](CHANGELOG.md)** — Create a branch in its own directory with [`worktree new`](docs/commands/new.md), update it with [`worktree sync`](docs/commands/sync.md) and clean up with [`worktree remove`](docs/commands/remove.md). Setup is optional. Use `worktree setup` to save preferences and `worktree config` to inspect them.
+**[v0.6.0](CHANGELOG.md)** — Create a branch in its own directory with [`worktree new`](docs/commands/new.md), record changes with [`worktree commit`](docs/commands/commit.md), update the branch with [`worktree sync`](docs/commands/sync.md) and clean up with [`worktree remove`](docs/commands/remove.md). Setup is optional. Use `worktree setup` to save preferences and `worktree config` to inspect them.
 
 ## Getting started
 
@@ -98,6 +98,29 @@ Run `"$cli" sync` in a checkout to bring its branch up to date with the project'
 
 Run `"$cli" sync --help` for options. The [sync reference](docs/commands/sync.md) covers publication checks, command approval, conflict recovery and exit codes.
 
+## Commit changes
+
+Run `"$cli" commit` in the checkout containing your changes. Worktree suggests a description from the branch name. Accept it with Tab or Right Arrow, or type your own. Review the message and selected files before committing. A complete command goes straight to the commit when no decisions remain.
+
+```sh
+"$cli" commit "Add search"
+"$cli" commit -an "Add search"
+"$cli" commit -a "Add search"
+"$cli" commit fix "Handle empty results"
+"$cli" commit -i
+"$cli" commit --amend --no-edit
+```
+
+On `feature/ACME-123-add-search`, the first three commands generate `feat(ACME-123): Add search`. The selection determines what goes into the commit.
+
+- By default, commit only staged changes. If nothing is staged, choose files interactively or stage them first. Use `--staged` to require existing staging.
+- **`-a, --all` includes new unignored files** alongside tracked edits and deletions throughout this checkout. Partially staged files require a decision before including their remaining edits. Use `-an` to preview the selection.
+- Dry runs skip external Git filters. If a filter applies, the preview warns that file contents may differ when you commit.
+- Override the inferred type with a positional type such as `fix`. Use `-s search` for a scope, `-t ACME-456` for a different ticket or `--no-ticket` to omit the identifier.
+- Use `--amend` to review the last commit. Add `--no-edit` to keep its message and include staged changes. Worktree checks cached remote references and asks before rewriting published or uncertain history. It never amends the base branch or pushes automatically.
+
+Run `"$cli" commit --help` for all options. The [commit reference](docs/commands/commit.md) explains file selection, message formatting, hook behaviour and safety checks.
+
 ## Inspect your configuration
 
 Run `worktree config` from anywhere inside a checkout, including a linked worktree. If you're using the launcher from the example above, run `"$cli" config`.
@@ -129,13 +152,17 @@ The global file sets your defaults. A project can override any preference by usi
 | `openInEditor`              | Global or project | `true` to open new worktrees automatically or `false` to leave them closed                       |
 | `editorWindow`              | Global or project | `"default"`, `"existing"` or `"new"`                                                             |
 | `branchTypes`               | Global or project | One or more branch types, such as `["feature", "fix"]`. A project list replaces the global list. |
+| `commitTypes`               | Global or project | Allowed commit types. A project list replaces the global list.                                   |
+| `commitTypeMap`             | Global or project | Override individual mappings from branch to commit type, e.g. `{"feature": "feat"}`.             |
+| `commitTicketPosition`      | Global or project | Put the ticket in the `"scope"` (default), `"prefix"` or `"suffix"`.                             |
+| `maxCommitSubjectLength`    | Global or project | Warn when the subject exceeds this length. Defaults to `72`. Use `null` to disable.              |
 | `maxSlugLength`             | Global or project | A positive integer limiting the title portion of a branch name. The default is `50`.             |
 | `fetchBeforeCreate`         | Global or project | Fetch the selected remote before creating a worktree. Defaults to `true`.                        |
 | `syncStrategy`              | Global or project | `"merge"` (default), `"rebase"` or `"ff-only"`                                                   |
 | `autoResolveLockfiles`      | Global or project | Attempt approved lockfile repair during sync. Defaults to `true`.                                |
 | `installDependenciesOnSync` | Global or project | Install dependencies after relevant changes. Defaults to `true`.                                 |
 | `postSyncCommands`          | Project only      | Ordered commands to run after an update, such as `["pnpm run generate"]`. Defaults to `[]`.      |
-| `baseBranch`                | Project only      | Base for creation and synchronization, such as `"origin/main"`                                   |
+| `baseBranch`                | Project only      | Base for creation, synchronization and commit protection, such as `"origin/main"`                |
 | `worktreeDirectory`         | Project only      | The parent directory for new worktrees, such as `"../{repo}-worktrees"`                          |
 | `ticketPrefix`              | Project only      | An optional prefix, such as `"ACME"` for ticket `ACME-123`                                       |
 | `noTicketLabel`             | Project only      | A label such as `"NO-TICKET"` for branches without tickets. Omit it or use `null` for no label.  |
@@ -154,6 +181,27 @@ Choose **All projects** during project setup or run `"$cli" setup --global` sepa
   "editorWindow": "default",
   "branchTypes": ["feature", "fix", "chore", "maintenance"],
   "maxSlugLength": 50,
+  "commitTypes": [
+    "feat",
+    "fix",
+    "chore",
+    "docs",
+    "style",
+    "refactor",
+    "perf",
+    "test",
+    "build",
+    "ci",
+    "revert"
+  ],
+  "commitTypeMap": {
+    "feature": "feat",
+    "bugfix": "fix",
+    "hotfix": "fix",
+    "maintenance": "chore"
+  },
+  "commitTicketPosition": "scope",
+  "maxCommitSubjectLength": 72,
   "fetchBeforeCreate": true,
   "syncStrategy": "merge",
   "autoResolveLockfiles": true,
@@ -175,7 +223,7 @@ If the fallback is missing or unavailable, Auto-detect checks `VISUAL`, then `ED
 
 In either wizard, select **Add custom types…** to enter comma-separated branch types. Press Tab or → in the empty field to fill in `hotfix, release, refactor`. You can edit the list before pressing Enter to confirm.
 
-Edit `maxSlugLength`, `fetchBeforeCreate` and sync preferences directly in either configuration file. The wizard leaves these advanced settings out. The length limit applies only to the title.
+Edit `maxSlugLength`, `fetchBeforeCreate`, commit settings and sync preferences directly in either configuration file. The wizard leaves these advanced settings out. `maxSlugLength` limits the branch title. `maxCommitSubjectLength` warns about the complete commit subject without truncating it.
 
 ## Project settings
 
@@ -232,7 +280,7 @@ Before v1.0.0, new commands, features and breaking changes increment the minor v
 | 0.3.0   | [`worktree new`](docs/commands/new.md) creates a new branch and its worktree               | Available from source |
 | 0.4.0   | [`worktree remove`](docs/commands/remove.md) removes worktrees and local branches          | Available from source |
 | 0.5.0   | [`worktree sync`](docs/commands/sync.md) updates worktrees from their base branches        | Available from source |
-| 0.6.0   | `worktree commit`                                                                          | Planned               |
+| 0.6.0   | [`worktree commit`](docs/commands/commit.md) creates or amends a commit in this checkout   | Available from source |
 | TBD     | `worktree add` creates a worktree for an existing local or remote branch                   | Proposed name         |
 | TBD     | `worktree open` opens an existing worktree in your editor                                  | Planned               |
 | TBD     | `worktree run` reruns setup commands in an existing worktree                               | Planned               |

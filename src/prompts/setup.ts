@@ -156,6 +156,21 @@ async function projectOverrides(saved: Partial<Preferences>): Promise<Preference
     rows.push(
       "Install on sync".padEnd(labelWidth) + (saved.installDependenciesOnSync ? "Yes" : "No"),
     );
+  if (saved.commitTypes)
+    rows.push("Commit types".padEnd(labelWidth) + saved.commitTypes.join(", "));
+  if (saved.commitTypeMap)
+    rows.push(
+      "Commit type map".padEnd(labelWidth) +
+        Object.entries(saved.commitTypeMap)
+          .map(([k, v]) => k + " → " + v)
+          .join(", "),
+    );
+  if (saved.commitTicketPosition)
+    rows.push("Ticket position".padEnd(labelWidth) + saved.commitTicketPosition);
+  if (saved.maxCommitSubjectLength !== undefined)
+    rows.push(
+      "Max subject length".padEnd(labelWidth) + (saved.maxCommitSubjectLength ?? "Disabled"),
+    );
   p.note(rows.join("\n"), "Global preferences");
   if (!configured.length) return [];
 

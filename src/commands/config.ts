@@ -9,6 +9,7 @@ import { findRepository } from "../utils/git";
 const groups = {
   Editor: ["editor", "fallbackEditor", "openInEditor", "editorWindow"],
   "Branch naming": ["branchTypes", "ticketPrefix", "noTicketLabel", "maxSlugLength"],
+  Commits: ["commitTypes", "commitTypeMap", "commitTicketPosition", "maxCommitSubjectLength"],
   Worktrees: ["baseBranch", "worktreeDirectory"],
   "Worktree creation": ["fetchBeforeCreate", "postCreateCommands"],
   Synchronization: [
@@ -46,7 +47,15 @@ export function config(options: { global?: boolean }) {
       label,
       rows: keys
         .filter((key) => !options.global || Object.hasOwn(globalConfig.shape, key))
-        .map((key) => ({ key, text: printable(formatValue(key, values)), source: source(key) })),
+        .flatMap((key) =>
+          key === "commitTypeMap"
+            ? Object.entries(values.commitTypeMap).map(([branch, type], i) => ({
+                key: i ? "" : key,
+                text: branch + " → " + type,
+                source: source(key, branch),
+              }))
+            : [{ key, text: printable(formatValue(key, values)), source: source(key) }],
+        ),
     }))
     .filter(({ rows }) => rows.length);
 
