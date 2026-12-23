@@ -1,3 +1,4 @@
+import { prNumber, prUrl } from "../add/review";
 import type { Command } from "commander";
 import { match } from "../prompts/targets";
 import { basename } from "node:path";
@@ -17,8 +18,9 @@ export function registerRemove(program: Command) {
     .command("remove")
     .alias("rm")
     .description("Remove worktrees and their local branches")
-    .argument("[targets...]", "Branch names, refs/heads/<branch>, ticket numbers or ticket IDs")
+    .argument("[targets...]", "Branch names, refs/heads/<branch>, tickets or GitHub PR URLs")
     .optionsGroup("Selection options:")
+    .option("-p, --pr <number>", "Remove a local GitHub PR review")
     .option("-a, --all", "Select all eligible worktrees in the configured directory")
     .optionsGroup("Removal options:")
     .option("-k, --keep-branch", "Preserve local branches after removal")
@@ -31,7 +33,7 @@ export function registerRemove(program: Command) {
     .exitOverride((error) => process.exit(error.exitCode === 0 ? 0 : 2))
     .addHelpText(
       "after",
-      "\nExamples:\n  worktree remove\n  worktree rm ACME-123 -k\n  worktree remove 1234 5678\n  worktree rm -anv",
+      "\nExamples:\n  worktree remove\n  worktree rm ACME-123 -k\n  worktree remove 1234 5678\n  worktree rm -p 456\n  worktree rm -anv",
     );
   cmd.action(async (targets: string[], opts: Options) => {
     try {
@@ -51,7 +53,12 @@ export function registerRemove(program: Command) {
   });
 }
 
-async function remove(targets: string[], opts: Options) {
+async function remove(targets: string[], opts: Options & { pr?: string }) {
+  if (opts.pr !== undefined) {
+    if (targets.length || opts.all)
+      throw new UsageError("Cannot combine --pr with targets or --all.");
+    targets = ["pr/" + prNumber(opts.pr)];
+  }
   if (opts.all && targets.length)
     throw new UsageError("Cannot combine --all and explicit targets.");
   if (opts.force && opts.yes && (opts.all || targets.length !== 1))
@@ -79,7 +86,9 @@ async function remove(targets: string[], opts: Options) {
   );
   const groups = [];
   for (const input of targets) {
-    const matches = await match(ctx.trees, input, values, opts.force && opts.yes);
+    const url = prUrl(input);
+    const target = url ? "pr/" + url.number : input;
+    const matches = await match(ctx.trees, target, values, opts.force && opts.yes);
     if (matches && !matches.length)
       throw new Error(
         `No worktree found for ${visible(input)}. Run worktree remove to select an available worktree.`,
@@ -122,6 +131,9 @@ async function remove(targets: string[], opts: Options) {
   let picked = false;
   for (const group of groups) {
     const choices = pool.filter((plan) => group.trees.includes(plan.tree));
+    const url = prUrl(group.input);
+    if ((opts.pr || url) && (!choices[0]?.review || (url && choices[0].review.url !== url.url)))
+      throw new Error("No matching registered PR review for " + visible(group.input) + ".");
     if (!choices.length)
       throw new Error("No eligible worktree for " + visible(group.input) + ". No changes made.");
     if (group.picker) {

@@ -127,16 +127,38 @@ export function commandList(commands: string[]) {
   return commands.map((cmd, i) => `${i + 1}. ${visible(cmd)}`).join("\n");
 }
 
-export async function approve(commands: string[], remember: () => void) {
-  p.note(commandList(commands), "Post-creation commands");
-  const decision = await choose("Run these commands in the new worktree?", [
-    "Run once",
-    "Always trust these commands for this project",
-    "Skip commands",
-    "Cancel",
-  ]);
+export async function selectCommands(commands: string[], external = false, editor?: string) {
+  const options = commands.map((cmd, value) => ({ value, label: visible(cmd) }));
+  if (editor) options.push({ value: commands.length, label: "Open in " + editor });
+  const selected = answer(
+    await p.multiselect({
+      message: external ? "Which actions would you like to allow?" : "Which commands should run?",
+      options,
+      initialValues: external ? [] : options.map((o) => o.value),
+      required: false,
+    }),
+  );
+  return {
+    commands: commands.filter((_, i) => selected.includes(i)),
+    open: selected.includes(commands.length),
+  };
+}
+
+export async function approve(commands: string[], remember?: () => void, updating = false) {
+  p.note(commandList(commands), updating ? "Dependency installation" : "Post-creation commands");
+  const decision = await choose(
+    updating ? "Run these commands after updating?" : "Run these commands in the new worktree?",
+    [
+      "Run once",
+      ...(remember ? ["Always trust these commands for this project"] : []),
+      "Choose commands…",
+      "Skip setup",
+      "Cancel",
+    ],
+  );
   if (decision === "Cancel") throw new Error("Cancelled.");
-  if (decision === "Skip commands") return [];
-  if (decision === "Always trust these commands for this project") remember();
+  if (decision === "Skip setup") return [];
+  if (decision === "Choose commands…") return (await selectCommands(commands)).commands;
+  if (decision === "Always trust these commands for this project") remember?.();
   return commands;
 }

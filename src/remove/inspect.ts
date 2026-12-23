@@ -1,3 +1,4 @@
+import { recorded, remoteRepo } from "../add/review";
 import { createHash } from "node:crypto";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
@@ -209,6 +210,28 @@ export function history(ctx: Snapshot, tree: Tree) {
       if (name === remote + "/" + branch) remoteBranches.push(name);
     }
   }
+  // Only discount history that was actually checked out for this PR.
+  let review;
+  if (branch?.startsWith("pr/")) {
+    try {
+      const record = recorded(ctx.repo.main, branch);
+      if (
+        record &&
+        ctx.state.remotes.includes(record.remote) &&
+        "https://" + remoteRepo(ctx.repo.main, record.remote) + "/pull/" + record.number ===
+          record.url
+      )
+        review = record;
+    } catch {
+      /* Missing or inconsistent metadata grants no exception. */
+    }
+  }
+  const reviewed =
+    review &&
+    (head === review.head ||
+      git(ctx.repo.main, ["merge-base", review.head, head], true) === review.head)
+      ? review.head
+      : undefined;
   const published = refs.some((ref) => ref.startsWith("refs/remotes/"));
   const protectedBase =
     branch && (branch === ctx.protectedBranch || "refs/heads/" + branch === ctx.baseRef);
@@ -216,7 +239,7 @@ export function history(ctx: Snapshot, tree: Tree) {
     ? "Detached HEAD"
     : protectedBase
       ? "Protected base branch"
-      : !ctx.baseRef && !published
+      : !ctx.baseRef && !published && !reviewed
         ? "Base unavailable"
         : undefined;
   const commits =
@@ -230,12 +253,13 @@ export function history(ctx: Snapshot, tree: Tree) {
           "--not",
           "--remotes",
           ...(ctx.baseRef ? [ctx.baseRef] : []),
+          ...(reviewed ? [reviewed] : []),
           "--",
         ])
           .split("\n")
           .filter(Boolean)
       : [];
-  return { remoteBranches, keepReason, commits, refs };
+  return { remoteBranches, keepReason, commits, refs, review };
 }
 
 export function assess(ctx: Snapshot, tree: Tree) {

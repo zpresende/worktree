@@ -160,7 +160,6 @@ test("help and incompatible options work outside Git", () => {
     ["--no-open", "--editor", "code"],
     ["--no-open", "--new-window"],
     ["--no-open", "--reuse-window"],
-    ["--print-path", "--dry-run"],
   ]) {
     expect(run(args, 2, home).stderr).toContain("Cannot combine");
   }
@@ -177,7 +176,7 @@ test("defaults create a separate branch without touching staged or untracked cha
   const before = git("status", "--porcelain");
   const { stdout } = run(["feature", "Add search", "--print-path", "--verbose"], 0, sub);
   expect(stdout).toBe(join(trees, "feature/add-search") + "\n");
-  expect(read(join(home, "opened"))).toBe(stdout.trim());
+  expect(existsSync(join(home, "opened"))).toBeFalse();
   expect(git("branch", "--show-current")).toBe("main");
   expect(git("status", "--porcelain")).toBe(before);
   expect(git("for-each-ref", "--format=%(upstream)", "refs/heads/feature/add-search")).toBe("");
@@ -353,7 +352,7 @@ test("approval is scoped to the ordered commands, setup state persists and stdou
     "echo child-output",
   ];
   config({ postCreateCommands: commands });
-  expect(run(["fix", "one"], 1).stderr).toContain("--no-commands");
+  expect(run(["fix", "one"], 1).stderr).toContain("--no-setup");
   expect(existsSync(trees)).toBeFalse();
   await terminal(["fix", "one"], [[trust, down + enter]]);
   expect(read(join(trees, "fix/one/result"))).toBe("ok");
@@ -362,7 +361,7 @@ test("approval is scoped to the ordered commands, setup state persists and stdou
   expect(stderr).toContain("child-output");
   config({ postCreateCommands: commands.reverse() });
   run(["fix", "three"], 1);
-  run(["fix", "three", "--no-commands"]);
+  run(["fix", "three", "--no-setup"]);
   expect(existsSync(join(trees, "fix/three/result"))).toBeFalse();
 });
 
@@ -509,7 +508,7 @@ test("invalid destination parents are caught before Git creates any files", () =
 
 test("declining trust, duplicate tickets or a prompt leaves no worktree", async () => {
   config({ postCreateCommands: ["touch pending"], openInEditor: false });
-  await terminal(["fix", "example"], [[trust, down.repeat(3) + enter]], 1);
+  await terminal(["fix", "example"], [[trust, down.repeat(4) + enter]], 1);
   git("branch", "task/fix-ACME-42-other");
   await terminal(
     ["feature", "ACME-42", "example"],
@@ -518,4 +517,26 @@ test("declining trust, duplicate tickets or a prompt leaves no worktree", async 
   );
   await terminal(["feature"], [["Ticket ID (optional)", "\x03"]], 130);
   expect(existsSync(trees)).toBeFalse();
+});
+
+test("skip setup and selecting individual commands leave project trust unchanged", async () => {
+  config({ postCreateCommands: ["touch first", "touch second"], openInEditor: false });
+  await terminal(["fix", "skip"], [[trust, down.repeat(3) + enter]]);
+  expect(existsSync(join(trees, "fix/skip/first"))).toBeFalse();
+  await terminal(
+    ["fix", "subset"],
+    [
+      [trust, down.repeat(2) + enter],
+      ["Which commands should run?", " " + enter],
+    ],
+  );
+  expect(existsSync(join(trees, "fix/subset/first"))).toBeFalse();
+  expect(existsSync(join(trees, "fix/subset/second"))).toBeTrue();
+  run(["fix", "unapproved"], 1);
+  expect(run(["fix", "unapproved", "-nv"]).stdout).toContain(trees);
+  expect(run(["fix", "unapproved", "-n", "--print-path"]).stdout).toBe(
+    join(trees, "fix/unapproved") + "\n",
+  );
+  run(["fix", "unapproved", "--no-setup", "--print-path", "-e", "auto"]);
+  expect(read(join(home, "opened"))).toBe(join(trees, "fix/unapproved"));
 });

@@ -2,7 +2,7 @@
 
 Worktree is a command-line tool for managing Git worktrees and committing changes in them. Choose your editor and branch types once, then set the base branch, directory and setup commands for each project.
 
-**[v0.6.0](CHANGELOG.md)** — Create a branch in its own directory with [`worktree new`](docs/commands/new.md), record changes with [`worktree commit`](docs/commands/commit.md), update the branch with [`worktree sync`](docs/commands/sync.md) and clean up with [`worktree remove`](docs/commands/remove.md). Setup is optional. Use `worktree setup` to save preferences and `worktree config` to inspect them.
+**[v0.7.0](CHANGELOG.md)** — Check out an existing branch or GitHub pull request with [`worktree add`](docs/commands/add.md), or start a new branch with [`worktree new`](docs/commands/new.md). Record changes with [`worktree commit`](docs/commands/commit.md), update the branch with [`worktree sync`](docs/commands/sync.md) and clean up with [`worktree remove`](docs/commands/remove.md). Setup is optional. Use `worktree setup` to save preferences and `worktree config` to inspect them.
 
 ## Getting started
 
@@ -47,11 +47,30 @@ Worktree shows nearby directories relative to where you ran the command, with at
 
 - `--dry-run` previews the plan with local Git data. It skips fetching, approval, creation, commands and editor launch.
 - Use `--base origin/main` to choose a starting branch or `--from-current` to use the current commit. Automatic selection fetches `origin` when available. Use `--no-fetch` to work offline.
-- Review project commands before trusting them. Personal setup remembers your selected commands. For shared or edited lists, you can run once, remember your approval, skip the commands or cancel. An approval covers the exact list for this repository. Code called by those commands can change independently.
-- Commands run in one non-interactive Bash session in the new directory. Use `--verbose` for command output or `--no-commands` to skip setup. If setup fails, retry, skip the failed step or stop. Your new branch and directory remain available.
-- Use `--print-path` for scripts. Supply all required arguments and check the exit code before using the path. On success stdout contains just the absolute path and a newline.
+- Review project commands before trusting them. Personal setup remembers your selected commands. For shared or edited lists, you can run once, remember your approval, choose individual commands, skip setup or cancel. An approval covers the exact list for this repository. Code called by those commands can change independently.
+- Commands run in one non-interactive Bash session in the new directory. Use `--verbose` for command output or `--no-setup` to skip setup. If setup fails, retry, skip the failed step or stop. Your new branch and directory remain available.
+- Use `--print-path` for scripts. It leaves the editor closed unless explicitly requested. Supply all required arguments and check the exit code before using the path. On success stdout contains just the absolute path and a newline.
 
 Run `"$cli" new --help` for all options. The [command reference](docs/commands/new.md) covers naming, conflicting branches, approval, recovery and exit codes.
+
+## Check out an existing branch or GitHub PR
+
+Run [`worktree add`](docs/commands/add.md) without arguments for a searchable branch picker, or supply an exact branch name, ticket or GitHub pull request.
+
+```sh
+"$cli" add
+"$cli" add origin/feature/ACME-123-add-search --dry-run
+"$cli" add ACME-123
+"$cli" add https://github.com/acme/shop/pull/456
+"$cli" add -p 456 --update
+"$cli" remove -p 456 --dry-run
+```
+
+A remote-only branch gets a local branch tracking the selected source. If a single-branch clone or other fetch rules prevent tracking, Worktree stops before creating a branch or directory. For an existing local branch, use `--update` to allow a fast-forward or `--no-update` to keep its current revision. An ordinary branch already checked out elsewhere keeps its existing directory and skips setup.
+
+A PR URL must match the repository Git actually fetches from. Use `git remote get-url origin` to check the fetch URL for `origin`. Use `-p 456` for PR #456 and a bare number for a ticket. Reviews use an isolated `pr/456` branch. Run the command again from another checkout to revisit the review. The optional GitHub CLI provides PR details. Without verified source information, setup commands and editor opening require explicit choices.
+
+From another checkout, remove a review by its PR URL, `--pr` number or local branch. Cleanup preserves the GitHub PR and the contributor's branch. Use `--keep-branch` to retain the local review branch and its metadata.
 
 ## Remove worktrees
 
@@ -88,7 +107,7 @@ Run `"$cli" sync` in a checkout to bring its branch up to date with the project'
 "$cli" sync --all --dry-run
 ```
 
-**`sync --all` covers linked worktrees in this Git repository only.** It includes linked worktrees outside `worktreeDirectory` and excludes the main checkout. Each target uses its own project settings. Worktree fetches each required remote once and records the base commits before processing targets in sequence.
+**`sync --all` covers linked worktrees in this Git repository only.** It includes linked worktrees outside `worktreeDirectory` and excludes the main checkout and registered PR reviews. To refresh a review, run `worktree add --pr 456` from another checkout. Each target uses its own project settings. Worktree fetches each required remote once and records the base commits before processing targets in sequence.
 
 - Use `--base` to override `baseBranch`. Otherwise automatic detection checks `origin/HEAD`, `origin/develop`, `origin/main` and `origin/master`. For a local-only project, specify a local branch. Use `--no-fetch` for cached references or `--dry-run` for a local preview.
 - Sync fast-forwards when possible and merges divergent branches by default. Choose `--rebase` or `--ff-only` to override the strategy. A local counterpart of the remote base only accepts fast-forward updates. Worktree never pushes.
@@ -281,7 +300,8 @@ Before v1.0.0, new commands, features and breaking changes increment the minor v
 | 0.4.0   | [`worktree remove`](docs/commands/remove.md) removes worktrees and local branches          | Available from source |
 | 0.5.0   | [`worktree sync`](docs/commands/sync.md) updates worktrees from their base branches        | Available from source |
 | 0.6.0   | [`worktree commit`](docs/commands/commit.md) creates or amends a commit in this checkout   | Available from source |
-| TBD     | `worktree add` creates a worktree for an existing local or remote branch                   | Proposed name         |
+| 0.7.0   | [`worktree add`](docs/commands/add.md) checks out existing branches and GitHub PRs         | Available from source |
+| TBD     | [`worktree sync` refreshes PR reviews](docs/commands/add.md#future-scope)                  | Planned               |
 | TBD     | `worktree open` opens an existing worktree in your editor                                  | Planned               |
 | TBD     | `worktree run` reruns setup commands in an existing worktree                               | Planned               |
 | TBD     | [`worktree remove --merged`](docs/commands/remove.md#future-scope) filters by merge status | Planned               |

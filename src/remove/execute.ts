@@ -47,7 +47,11 @@ function deleteBranch(ctx: Snapshot, { plan }: Action) {
   if (ctx.trees.some((item) => item.branch === branch))
     throw new Error("The branch is checked out elsewhere. Inspect git worktree list.");
   const now = history(ctx, tree);
-  if (now.keepReason || now.commits.join("\n") !== plan.commits.join("\n"))
+  if (
+    JSON.stringify(now.review) !== JSON.stringify(plan.review) ||
+    now.keepReason ||
+    now.commits.join("\n") !== plan.commits.join("\n")
+  )
     throw new Error("Branch protection or commit history changed. Inspect the branch manually.");
   // Compare and delete atomically. A branch that moved after review must survive.
   git(ctx.repo.main, ["update-ref", "--no-deref", "-d", "refs/heads/" + branch, tree.head]);

@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.0](https://github.com/zpresende/worktree/compare/v0.6.0...v0.7.0) · 2026-12-23
+
+### Added
+
+- Check out an existing local or remote branch with `worktree add`. Search interactively or supply a branch name, full ref or ticket. Use `--update` to allow a fast-forward or `--no-update` to keep the local revision.
+- Review a GitHub pull request by URL or with `worktree add --pr 456`. Each review gets an isolated local branch. Repeat the command from another checkout to refresh it. PR setup requires fresh approval, and opening a fork or unverified review requires an explicit choice.
+- Remove a review by URL or PR number with `worktree remove` or `worktree rm`. Cleanup distinguishes the reviewed revision from additional local commits and leaves the GitHub PR untouched.
+- Choose individual setup commands in `new` and `add` for one run. Use `-e`, `-n` and `-v` for editor selection, dry runs and verbose output.
+
+### Changed
+
+- **Breaking change** — Replace `worktree new --no-commands` with `worktree new --no-setup` in scripts. The `worktree sync --no-commands` flag is unchanged.
+- `--print-path` leaves the editor closed unless explicitly requested. Combine it with `--dry-run` to print the planned directory without creating it.
+- Regular sync excludes registered PR reviews so they stay at the reviewed revision. PR matching uses Git's effective fetch URL. Branch checkout checks tracking compatibility before creating a worktree, including in single-branch clones.
+
 ## [0.6.0](https://github.com/zpresende/worktree/compare/v0.5.0...v0.6.0) · 2026-12-22
 
 ### Added

@@ -17,7 +17,7 @@ worktree new
 worktree new feature
 worktree new feature 1234 "Add search"
 worktree new fix ABC-42 "Fix login" --base origin/release --new-window
-worktree new chore no-ticket "Update dependencies" --no-commands
+worktree new chore no-ticket "Update dependencies" --no-setup
 worktree new feature 5678 "Add filters" --from-current --dry-run
 ```
 
@@ -124,12 +124,12 @@ Compare whole ticket IDs. `ACME-123` does not match `ACME-1234`. Combine local a
 
 Read the ordered `postCreateCommands` array from the resolved project configuration. Show the exact commands before requesting trust. Complete approval **before creating a branch or worktree**. Run only the list the user reviewed.
 
-| Situation                                                              | Decision                                                                                                |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Empty list or `--no-commands`                                          | Skip the trust prompt and execution.                                                                    |
-| Unchanged commands explicitly selected during personal setup           | Proceed without asking again.                                                                           |
-| Shared commands on first use or changed commands                       | Offer **Run once**, **Always trust these commands for this project**, **Skip commands** and **Cancel**. |
-| Remembered approval for the same repository and identical ordered list | Proceed.                                                                                                |
+| Situation                                                              | Decision                                                                                                                   |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Empty list or `--no-setup`                                             | Skip the trust prompt and execution.                                                                                       |
+| Unchanged commands explicitly selected during personal setup           | Proceed without asking again.                                                                                              |
+| Shared commands on first use or changed commands                       | Offer **Run once**, **Always trust these commands for this project**, **Choose commands…**, **Skip setup** and **Cancel**. |
+| Remembered approval for the same repository and identical ordered list | Proceed.                                                                                                                   |
 
 Store approval fingerprints locally in `~/.config/worktree/trust/`, outside the shared configuration. Scope it to the repository and ordered list. Changes to command content, membership or order require fresh approval. A personal file alone is insufficient proof of prior approval. Approval covers the command text only. Package scripts and other code invoked by those commands can change independently.
 
@@ -158,12 +158,12 @@ After a failure, wait for a decision before starting another command. Preserve t
 | `--from-current`                  | Start at the invoking checkout's HEAD.                                              |
 | `--fetch` / `--no-fetch`          | Enable or disable fetching an eligible remote.                                      |
 | `--allow-duplicate-ticket`        | Bypass the same-ticket warning only.                                                |
-| `--no-commands`                   | Skip all post-creation commands.                                                    |
-| `--editor <editor>`               | Select a supported editor and open the worktree.                                    |
+| `--no-setup`                      | Skip all post-creation commands.                                                    |
+| `-e`, `--editor <editor>`         | Select a supported editor and open the worktree.                                    |
 | `--open` / `--no-open`            | Override `openInEditor`.                                                            |
 | `--new-window` / `--reuse-window` | Request a new or existing editor window and imply `--open`.                         |
-| `--dry-run`                       | Preview the operation using local information only.                                 |
-| `--verbose`                       | Show absolute worktree paths, Git output and command output.                        |
+| `-n`, `--dry-run`                 | Preview the operation using local information only.                                 |
+| `-v`, `--verbose`                 | Show absolute worktree paths, Git output and command output.                        |
 | `--print-path`                    | Reserve standard output for the absolute worktree path.                             |
 | `-h`, `--help`                    | Show usage, arguments, grouped options and examples without requiring a repository. |
 
@@ -260,7 +260,7 @@ If the CLI collected missing inputs, show a review before creation. Keep all val
 
 - Use blue for input and progress, muted text for completed steps and timings, green for success, yellow for warnings and red for failures. Pair colors with symbols and text. Respect `NO_COLOR`.
 - Show a spinner, elapsed time and the active command's position in the list. Mark pending and skipped commands. Right-align durations when space permits. Avoid invented percentages.
-- Hide irrelevant sections. A local base needs no fetch line. Omit empty command lists and disabled editor steps. Acknowledge explicit `--no-commands` and cached remote use with `--no-fetch`.
+- Hide irrelevant sections. A local base needs no fetch line. Omit empty command lists and disabled editor steps. Acknowledge explicit `--no-setup` and cached remote use with `--no-fetch`.
 - Display destinations relative to the invocation directory when that requires at most one `../`. Otherwise use `~/` inside the home directory and absolute paths elsewhere. Both `--verbose` and `--print-path` use absolute destinations. Git and the editor always receive the absolute path.
 - Wrap long paths and names without truncating them. When the editor stays closed, include a shell-quoted `cd` command the user can copy. Never change the parent shell's directory.
 - For errors, identify the operation, cause and next action. Distinguish **No worktree was created**, **Worktree created with incomplete setup** and **Setup interrupted**. After creation, always make the preserved location available.
@@ -269,7 +269,7 @@ If the CLI collected missing inputs, show a review before creation. Keep all val
 
 Without an interactive terminal, use plain text without spinners or prompts. Require enough input to proceed. When a prefix is configured, use `no-ticket` to explicitly skip a ticket. If approval or conflict resolution is needed, stop before creation and explain the relevant option. Stop on the first setup failure. Send errors and warnings to standard error.
 
-With `--print-path`, require complete input and skip prompts. Keep progress and child-process output off standard output. A successful creation prints one absolute path followed by a newline. A script should check the exit code before changing directory.
+With `--print-path`, require complete input and skip prompts. Suppress automatic editor launch unless explicitly requested. Keep progress and child-process output off standard output. A successful creation prints one absolute path followed by a newline. A script should check the exit code before changing directory.
 
 ```sh
 worktree_path=$(worktree new feature 1234 "Add search" --no-open --print-path) && cd "$worktree_path"
@@ -290,7 +290,7 @@ Intentionally omitting commands before they start is a successful skip. Skipping
 | Case                                               | Behavior                                                                                                                           |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Explicit **Cancel** before creation                | Return `1` with a cancellation message and no path on stdout. Reserve `130` for Ctrl+C.                                            |
-| `--print-path` and `--dry-run` together            | Reject the combination with `2` so scripts cannot mistake a preview for a created worktree.                                        |
+| `--print-path` and `--dry-run` together            | Print only the planned path. The directory is never created during a preview.                                                      |
 | Invalid entries in a configuration file            | Stop creation with `2` and identify the file and key. Keep the tolerant behavior of `worktree config` for inspection.              |
 | No record of a personal setup approval from v0.2.0 | Ask once before running those commands and offer to remember the decision.                                                         |
 | Shell selection                                    | Run one Bash session without startup files. Commands read EOF from stdin. If a command exits the shell, setup stops with code `3`. |
@@ -308,4 +308,8 @@ Exercise both the source launcher and compiled CLI in disposable repositories wi
 | Editors and flags        | Option conflicts, explicit missing editor, IDE detection, fallback, window support, disabled opening and launch failure.                                                                                                                      |
 | Terminal and automation  | Live previews, review edits, direct execution, narrow terminals, no color, non-interactive failures and paths with spaces or quotes. Verify stdout isolation and a dry run with no side effects.                                              |
 
-Existing branch checkout, opening an existing worktree and rerunning commands belong to the separate roadmap entries for `worktree add`, `worktree open` and `worktree run`. Custom branch patterns, shell integration, JSON output and additional short flags are deferred.
+## Related commands
+
+The [v0.7.0 changes](add.md#changes-to-worktree-new) replace `--no-commands` with `--no-setup` for creation. **Choose commands…** lets you select a subset in the original order for a single run without changing saved preferences or trust.
+
+Existing branches and GitHub pull requests belong to [`worktree add`](add.md). Opening existing worktrees and rerunning setup have separate roadmap entries for `worktree open` and `worktree run`. Custom branch patterns, shell integration and JSON output are deferred.

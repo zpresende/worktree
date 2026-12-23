@@ -7,6 +7,7 @@ import { choose } from "./new";
 import { answer } from "./setup";
 
 export function name(plan: Plan, out: Output) {
+  if (plan.review) return plan.tree.branch + " · GitHub PR #" + plan.review.number;
   return (
     plan.tree.branch ??
     `${visible(out.directory(plan.tree.path))} (detached ${plan.tree.head.slice(0, 8)})`

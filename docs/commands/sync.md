@@ -2,7 +2,7 @@
 
 **v0.5.0** · [Roadmap](../../README.md#roadmap) · [Configuration reference](../../README.md#configuration-keys) · [Worktree creation](new.md) · [Worktree removal](remove.md)
 
-Bring the current branch up to date with its project's base branch. Select other worktrees by branch or ticket, choose them interactively or update all linked worktrees in one run. Keep every checkout on its own branch. Never push automatically.
+Bring the current branch up to date with its project's base branch. Select other worktrees by branch or ticket, choose them interactively or update eligible linked worktrees in one run. Keep every checkout on its own branch. Never push automatically.
 
 [Selection](#1-targets-and-selection) · [Base and fetch](#2-base-branches-and-fetching) · [Safety](#3-strategies-and-safety-checks) · [Conflicts](#4-conflict-resolution-and-recovery) · [Dependencies](#5-dependencies-and-post-sync-commands) · [Options and output](#6-configuration-options-and-terminal-experience) · [Acceptance checks](#acceptance-checks) · [Future scope](#future-scope)
 
@@ -39,7 +39,9 @@ Run from the main checkout, a linked worktree or any subdirectory of either. Rej
 | `acme-1234`                    | Match the whole ticket ID case-insensitively. A full ID can use a different prefix.                                    |
 | Several arguments              | Resolve every target first. Preserve selection order and process each registration once.                               |
 | `-i` or `--interactive`        | Open a searchable multiselect. Preselect the current worktree if eligible.                                             |
-| `-a` or `--all`                | Consider every registered linked worktree, including the current one when linked. Exclude the main checkout.           |
+| `-a` or `--all`                | Include linked worktrees except registered PR reviews. Exclude the main checkout.                                      |
+
+**PR reviews.** Keep [registered reviews](add.md#review-identity) pinned to the reviewed revision. Exclude them from `--all` without treating the exclusion as a failure. Disable them in the picker. For a direct request or a sync from inside a review, explain how to refresh it using `worktree add --pr <number>` from another checkout. A branch named `pr/456` without review metadata remains eligible for normal sync.
 
 Reuse the [removal command's ticket matching](remove.md#resolve-targets), including configured ticketless labels. Match `ACME-123` independently of `ACME-1234`. Include a branch named `ACME-123` alongside branches such as `fix/ACME-123-login`. When several registrations match, offer a multiselect restricted to those matches. Without prompts, list the matching full refs and require an unambiguous selection. Use fuzzy matching only inside the picker.
 
@@ -305,7 +307,7 @@ Group help by selection, synchronization, conflict resolution, post-sync and out
 
 | Option                                           | Effect for this invocation                                             |
 | ------------------------------------------------ | ---------------------------------------------------------------------- |
-| `-a, --all`                                      | Evaluate all registered linked worktrees except the main checkout.     |
+| `-a, --all`                                      | Exclude the main checkout and registered PR reviews.                   |
 | `-i, --interactive`                              | Select worktrees in a terminal.                                        |
 | `-b, --base <branch>`                            | Use one local or remote-tracking base for all selected targets.        |
 | `-m, --merge`                                    | Fast-forward when possible and merge divergent branches.               |
@@ -421,7 +423,7 @@ For implementation, exercise both the explicit project launcher and compiled CLI
 | Area              | Scenarios to verify                                                                                                                                                                                                                                                                                         |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Selection         | Current checkout from nested directories, main checkout, external linked paths, spaces, exact refs, whole IDs, ticket collisions, missing prefix, deduplication, picker defaults and disabled entries. No partial execution on unresolved arguments.                                                        |
-| Bulk              | Exclude main from `--all`. Include linked worktrees outside the configured directory. Mix clean, dirty, locked, conflicted and up-to-date targets. Confirm sequential execution, accurate totals and per-target recovery.                                                                                   |
+| Bulk              | Exclude main and PR reviews from `--all`. Include linked worktrees outside the configured directory. Mix clean, dirty, locked, conflicted and up-to-date targets. Confirm sequential execution, accurate totals and per-target recovery.                                                                    |
 | Fetch and base    | Per-target project files, personal fallback, explicit override, detection order, local-only base, missing and ambiguous refs, failed fetch with and without cache, several remotes and one fetch per remote. Update a local base earlier in a batch and verify later targets still use its recorded commit. |
 | Git safety        | Ahead, equal, behind, diverged and unrelated histories. Exercise all strategies and protected base rules. Cover detached, missing, locked and busy worktrees, staged and unstaged edits, untracked and ignored collisions, and a branch or checkout changed after review.                                   |
 | Publication       | Unpublished commits, a published rewrite with each prompt choice, missing upstream commits, local merge commits, explicit unattended approval and a protected base. Verify no remote branches are changed.                                                                                                  |

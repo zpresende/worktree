@@ -78,7 +78,11 @@ function inRoot(root: string, cmd: string) {
 }
 
 // Read the candidate tree for a dry run. The real run uses the final merged files.
-export function steps(plan: Plan, opts: Options, out: Output) {
+export function steps(
+  plan: Pick<Plan, "tree" | "repo" | "settings" | "commit">,
+  opts: Pick<Options, "commands" | "install" | "dryRun">,
+  out: Output,
+) {
   const { tree, repo } = plan;
   const root = tree.path;
   const settings = opts.dryRun ? plan.settings : loadConfiguration(repo, true).settings;

@@ -28,6 +28,10 @@ worktree remove --all --dry-run
 worktree rm -a -n -v
 ```
 
+### GitHub pull requests
+
+Use `worktree remove --pr 456`, `worktree rm -p 456` or the PR URL to [remove a review](add.md#removing-a-pr-review). The picker labels registered reviews. The recorded PR head distinguishes reviewed history from additional commits. All existing file and worktree protections still apply.
+
 ## 1. Targets and selection
 
 Run from the main checkout, a linked worktree or a subdirectory of either. Reject locations outside a Git working tree and bare repositories. Discover worktrees from Git's registrations using `git worktree list --porcelain -z`. Use registered paths directly, including paths containing spaces. A folder name alone never establishes that a directory is a worktree.
@@ -221,9 +225,10 @@ Usage: worktree remove [options] [targets...]
 Remove worktrees and their local branches
 
 Arguments:
-  targets            Branch names, refs/heads/<branch>, ticket numbers or ticket IDs
+  targets            Branch names, refs/heads/<branch>, tickets or GitHub PR URLs
 
 Selection options:
+  -p, --pr <number>  Remove a local GitHub PR review
   -a, --all          Select all eligible worktrees in the configured directory
 
 Removal options:

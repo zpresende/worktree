@@ -16,6 +16,7 @@ import {
   pendingSyncOperation,
   planSync,
   recheck,
+  ReviewCheckout,
   safety,
   type Options,
   type Plan,
@@ -29,7 +30,7 @@ export function registerSync(program: Command) {
     .description("Update worktrees from their base branches")
     .argument("[targets...]", "Branch names, full local refs, ticket numbers or ticket IDs")
     .optionsGroup("Selection options:")
-    .option("-a, --all", "Sync all linked worktrees in this repository")
+    .option("-a, --all", "Sync linked worktrees except PR reviews")
     .option("-i, --interactive", "Select worktrees interactively")
     .optionsGroup("Synchronization options:")
     .option("-b, --base <branch>", "Override the base branch")
@@ -170,8 +171,13 @@ async function sync(inputs: string[], opts: Options, out: Output, updated: Set<s
     out.line("└  No linked worktrees to sync.");
     return;
   }
-  const counts = { synced: 0, current: 0, skipped: 0, failed: 0 };
+  const counts = { synced: 0, current: 0, skipped: 0, failed: 0, excluded: 0 };
   const skip = (tree: Tree, e: unknown) => {
+    if (opts.all && e instanceof ReviewCheckout) {
+      counts.excluded++;
+      out.line("│  Excluded " + tree.branch + " · " + e.message);
+      return;
+    }
     counts.skipped++;
     out.warn("Skipped " + (tree.branch ?? visible(tree.path)) + " · " + message(e));
   };
@@ -186,6 +192,10 @@ async function sync(inputs: string[], opts: Options, out: Output, updated: Set<s
     const target = { root: tree.path, main: repo.main };
     const { settings } = loadConfiguration(target, true);
     targets.push({ tree, repo: target, settings });
+  }
+  if (counts.excluded === trees.length) {
+    out.line("└  No eligible worktrees to sync.");
+    return;
   }
   const plans = await planSync(targets, opts, out, skip);
   const approvals = new Approvals(repo.main);
@@ -238,7 +248,7 @@ async function sync(inputs: string[], opts: Options, out: Output, updated: Set<s
   else {
     if (trees.length > 1)
       out.line(
-        `└  ${counts.synced} synced · ${counts.current} up to date · ${counts.skipped} skipped · ${counts.failed} need${counts.failed === 1 ? "s" : ""} attention`,
+        `└  ${counts.synced} synced · ${counts.current} up to date · ${counts.skipped} skipped${counts.excluded ? ` · ${counts.excluded} excluded` : ""} · ${counts.failed} need${counts.failed === 1 ? "s" : ""} attention`,
       );
     else if (counts.synced) out.line("└  Worktree synced successfully.");
     else if (counts.skipped) out.line("└  Worktree skipped.");

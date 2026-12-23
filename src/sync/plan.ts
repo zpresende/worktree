@@ -6,6 +6,7 @@ import { interactive, Output, visible } from "../new/output";
 import { inspect, startingPoint, baseCommit } from "../new/repository";
 import { Cancelled } from "../prompts/setup";
 import { choose } from "../prompts/new";
+import { recorded } from "../add/review";
 import { registrations, type Tree } from "../remove/inspect";
 import { git, type Repository } from "../utils/git";
 
@@ -56,7 +57,18 @@ export function pendingSyncOperation(gitDir: string) {
   if (existsSync(join(gitDir, "MERGE_HEAD"))) return "merge";
 }
 
+export class ReviewCheckout extends Error {}
+
 export function safety(tree: Tree, main: string) {
+  const review = tree.branch && recorded(main, tree.branch);
+  if (review)
+    throw new ReviewCheckout(
+      "PR review. Run worktree add --pr " + review.number + " from another checkout to refresh it.",
+    );
+  checkoutSafety(tree, main);
+}
+
+export function checkoutSafety(tree: Tree, main: string) {
   const { path, head, branch } = tree;
   if (tree.locked !== undefined)
     throw new Error("Locked worktree. Unlock it manually before syncing.");
@@ -124,7 +136,12 @@ export function recheck(plan: Plan) {
 }
 
 // Include ignored paths. A normal Git checkout may replace ignored files without warning.
-function checkCollisions({ tree, commit, fastForward, strategy }: Plan) {
+export function checkCollisions({
+  tree,
+  commit,
+  fastForward,
+  strategy,
+}: Pick<Plan, "tree" | "commit" | "fastForward" | "strategy">) {
   const { path, head } = tree;
   const others = list(git(path, ["ls-files", "--others", "-z"]));
   if (!others.length) return;

@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { styleText } from "node:util";
 import { InvalidConfig } from "../config/files";
 import { resolveConfiguration } from "../config/resolve";
-import { editors, baseBranch, type Preferences } from "../config/schema";
+import { editors, baseBranch } from "../config/schema";
 import { commandTrust } from "../config/trust";
 import { runCommands } from "../new/commands";
 import { branchName, UsageError } from "../new/naming";
@@ -21,7 +21,7 @@ import {
 import { approve, choose, collect, commandList, review } from "../prompts/new";
 import { Cancelled } from "../prompts/setup";
 import { detectCommands } from "../utils/detect";
-import { directoryEditor, fallbackOptions } from "../utils/editor";
+import { planEditor } from "../new/editor";
 import { findRepository } from "../utils/git";
 
 type Options = {
@@ -29,7 +29,7 @@ type Options = {
   fromCurrent?: boolean;
   fetch?: boolean;
   allowDuplicateTicket?: boolean;
-  commands: boolean;
+  setup: boolean;
   editor?: string;
   open?: boolean;
   newWindow?: boolean;
@@ -53,15 +53,15 @@ export function registerNew(program: Command) {
     .option("--no-fetch", "Use cached remote branches")
     .option("--allow-duplicate-ticket", "Allow another branch for the same ticket")
     .optionsGroup("Setup and editor options:")
-    .option("--no-commands", "Skip post-creation commands")
-    .option("--editor <editor>", "Open with " + Object.keys(editors).join(", "))
+    .option("--no-setup", "Skip post-creation commands")
+    .option("-e, --editor <editor>", "Open with " + Object.keys(editors).join(", "))
     .option("--open", "Open the new worktree in the editor")
     .option("--no-open", "Leave the editor closed")
     .option("--new-window", "Open in a new window")
     .option("--reuse-window", "Reuse an existing window")
     .optionsGroup("Output options:")
-    .option("--dry-run", "Preview using only local information")
-    .option("--verbose", "Show absolute paths, Git output and command output")
+    .option("-n, --dry-run", "Preview using only local information")
+    .option("-v, --verbose", "Show absolute paths, Git output and command output")
     .option("--print-path", "Print only the absolute worktree path on stdout")
     .showSuggestionAfterError()
     .showHelpAfterError("Run worktree new --help for usage.")
@@ -85,7 +85,6 @@ export function registerNew(program: Command) {
         ["no-open", "editor"],
         ["no-open", "new-window"],
         ["no-open", "reuse-window"],
-        ["dry-run", "print-path"],
       ] as const) {
         if (seen.has(a) && seen.has(b)) throw new UsageError(`Cannot combine --${a} and --${b}.`);
       }
@@ -117,24 +116,6 @@ export function registerNew(program: Command) {
   });
 }
 
-function planEditor(opts: Options, settings: Preferences) {
-  const open =
-    opts.open ?? (!!opts.editor || opts.newWindow || opts.reuseWindow || settings.openInEditor);
-  if (!open) return;
-  if (opts.editor && opts.editor !== "auto") {
-    const installed = fallbackOptions().map((entry) => entry.value);
-    if (!installed.some((id) => id === opts.editor))
-      throw new UsageError(
-        `${opts.editor} is unavailable. Available editors: ${["auto", ...installed].join(", ")}.`,
-      );
-  }
-  return directoryEditor(
-    (opts.editor as Preferences["editor"]) ?? settings.editor,
-    settings.fallbackEditor,
-    opts.newWindow ? "new" : opts.reuseWindow ? "existing" : settings.editorWindow,
-  );
-}
-
 async function create(
   args: string[],
   opts: Options,
@@ -157,8 +138,8 @@ async function create(
     : (opts.base ?? (source("baseBranch") === "Project" ? values.baseBranch : undefined));
   const { details, review: needsReview } = await collect(args, values, ask, requested);
   const fetch = opts.fetch ?? values.fetchBeforeCreate;
-  let commands = opts.commands ? values.postCreateCommands : [];
-  if (!opts.commands) out.line("│  Skipping post-creation commands (--no-commands).");
+  let commands = opts.setup ? values.postCreateCommands : [];
+  if (!opts.setup) out.line("│  Skipping post-creation commands (--no-setup).");
   const trust = commandTrust(repo.main, commands);
   const pending = commands.length > 0 && !trust.approved();
   let state = inspect(repo);
@@ -238,11 +219,12 @@ async function create(
     if (base.remote && !base.ref)
       throw new Error(`Cannot verify ${base.name} locally. Fetch ${base.remote} and retry.`);
     baseCommit(base, state);
+    if (opts.printPath) console.log(path);
     return;
   }
   if (!base.fetch && !base.ref) baseCommit(base, state);
-  if (pending) {
-    if (!ask) throw new Error("Command approval required. Run interactively or use --no-commands.");
+  if (pending || (commands.length && needsReview)) {
+    if (!ask) throw new Error("Command approval required. Run interactively or use --no-setup.");
     commands = await approve(commands, trust.remember);
   }
   if (base.fetch && base.remote) {

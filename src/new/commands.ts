@@ -164,7 +164,10 @@ export async function runCommands(
             ]);
           }
         }
-        if (decision === "Retry failed command") continue;
+        if (decision === "Retry failed command") {
+          out.warn("Retrying may repeat partial changes from this command.");
+          continue;
+        }
         complete = false;
         if (
           decision === stop ||

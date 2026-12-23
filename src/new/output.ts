@@ -79,6 +79,7 @@ export class Output {
     active: string,
     done: string,
     env: NodeJS.ProcessEnv = {},
+    stdout?: (chunk: string) => void,
   ) {
     return this.step(
       active,
@@ -100,6 +101,7 @@ export class Output {
           };
           child.stderr.on("data", capture);
           child.stdout.on("data", capture);
+          if (stdout) child.stdout.setEncoding("utf8").on("data", stdout);
           child.on("error", fail);
           child.on("close", (status, signal) => {
             if (signal === "SIGINT" || status === 130) fail(new Cancelled());
