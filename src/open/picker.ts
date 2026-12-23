@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { styleText } from "node:util";
 import { git, type Repository } from "../utils/git";
 import { visible } from "../new/output";
-import { answer } from "../prompts/setup";
+import { answer, confirmHidden, selectionSummary } from "../prompts/navigation";
 import type { Tree } from "../remove/inspect";
 import { activity } from "./history";
 import { changes, check, label, state, type Target } from "./checkout";
@@ -132,76 +132,86 @@ export async function pick(
     cursor = 0;
   const noun = multiple ? "worktrees" : "worktree";
   console.log("┌  Open " + noun + " · " + visible(basename(repo.main)));
-  const prompt = new Prompt<Target[]>(
-    {
-      validate: (v) => (v?.length ? undefined : "Select at least one available worktree."),
-      render() {
-        if (this.state === "cancel") return "■  Cancelled";
-        if (this.state === "submit") return "◇  " + this.value!.map((t) => t.name).join(", ");
-        const lines = [
-          "│",
-          "◆  Which " + noun + " would you like to open?",
-          "│  Search  " + visible(query) + "_",
-          "│",
-        ];
-        const limit = Math.max(3, Math.min(10, (process.stdout.rows || 24) - 10));
-        const start = Math.max(0, Math.min(cursor - Math.floor(limit / 2), matches.length - limit));
-        if (!matches.length) lines.push("│  No matching worktrees");
-        for (const [i, row] of matches.slice(start, start + limit).entries()) {
-          const focus = i + start === cursor && !!row.target;
-          const mark = !row.target
-            ? "–"
-            : multiple
-              ? selected.has(row.target)
-                ? "◼"
-                : "◻"
-              : focus
-                ? "●"
-                : "○";
-          const text =
-            (multiple && focus ? "│› " : "│  ") +
-            mark +
-            " " +
-            label(row.tree) +
-            (row.badges.length ? "  " + row.badges.join(" · ") : "");
-          const ago = age(row.time);
-          const gap =
-            Math.min(84, process.stdout.columns || 80) - Bun.stringWidth(text) - ago.length - 1;
-          lines.push(
-            (focus ? styleText("bold", text) : styleText("dim", text)) +
-              (ago && gap >= 2 ? styleText("dim", " ".repeat(gap) + ago) : ""),
+  function hidden() {
+    const shown = new Set(matches.map((row) => row.target));
+    return [...selected].filter((t) => !shown.has(t)).map((t) => t.name);
+  }
+  function picker() {
+    const prompt = new Prompt<Target[]>(
+      {
+        validate: (v) => (v?.length ? undefined : "Select at least one available worktree."),
+        render() {
+          if (this.state === "cancel") return "■  Cancelled";
+          if (this.state === "submit") return "◇  " + this.value!.map((t) => t.name).join(", ");
+          const lines = [
+            "│",
+            "◆  Which " + noun + " would you like to open?",
+            "│  Search  " + visible(query) + "_",
+            "│",
+          ];
+          const limit = Math.max(3, Math.min(10, (process.stdout.rows || 24) - 10));
+          const start = Math.max(
+            0,
+            Math.min(cursor - Math.floor(limit / 2), matches.length - limit),
           );
-        }
-        if (multiple) lines.push("│  " + selected.size + " selected");
-        if (this.state === "error") lines.push("│  " + this.error);
-        lines.push(
-          "└  ↑/↓ to navigate · " +
-            (multiple ? "Space to select · " : "") +
-            "Enter to " +
-            (preview ? "preview" : "open"),
-        );
-        return lines.join("\n");
+          if (!matches.length) lines.push("│  No matching worktrees");
+          for (const [i, row] of matches.slice(start, start + limit).entries()) {
+            const focus = i + start === cursor && !!row.target;
+            const mark = !row.target
+              ? "–"
+              : multiple
+                ? selected.has(row.target)
+                  ? "◼"
+                  : "◻"
+                : focus
+                  ? "●"
+                  : "○";
+            const text =
+              (multiple && focus ? "│› " : "│  ") +
+              mark +
+              " " +
+              label(row.tree) +
+              (row.badges.length ? "  " + row.badges.join(" · ") : "");
+            const ago = age(row.time);
+            const gap =
+              Math.min(84, process.stdout.columns || 80) - Bun.stringWidth(text) - ago.length - 1;
+            lines.push(
+              (focus ? styleText("bold", text) : styleText("dim", text)) +
+                (ago && gap >= 2 ? styleText("dim", " ".repeat(gap) + ago) : ""),
+            );
+          }
+          if (multiple) lines.push(...selectionSummary(selected.size, hidden()));
+          if (this.state === "error") lines.push("│  " + this.error);
+          lines.push(
+            "└  ↑/↓ to navigate · " +
+              (multiple ? "Space to select · " : "") +
+              "Enter to " +
+              (preview ? "preview" : "open"),
+          );
+          return lines.join("\n");
+        },
       },
-    },
-    false,
-  );
-  prompt.on("key", (char, key) => {
-    const current = matches[cursor]?.target;
-    if (key.name === "return") prompt.value = multiple ? [...selected] : current ? [current] : [];
-    else if (key.name === "up" || key.name === "down") {
-      const count = matches.filter((r) => r.target).length;
-      if (count) cursor = (cursor + count + (key.name === "up" ? -1 : 1)) % count;
-    } else if (multiple && key.name === "space") {
-      if (current && !selected.delete(current)) selected.add(current);
-    } else {
-      if (key.name === "backspace") query = Array.from(query).slice(0, -1).join("");
-      else if (key.ctrl && key.name === "u") query = "";
-      else if (char && !key.ctrl && !key.meta && !/\p{Cc}/u.test(char)) query += char;
-      else return;
-      matches = filter(list, query);
-      cursor = 0;
-    }
-  });
+      false,
+    );
+    prompt.on("key", (char, key) => {
+      const current = matches[cursor]?.target;
+      if (key.name === "return") prompt.value = multiple ? [...selected] : current ? [current] : [];
+      else if (key.name === "up" || key.name === "down") {
+        const count = matches.filter((r) => r.target).length;
+        if (count) cursor = (cursor + count + (key.name === "up" ? -1 : 1)) % count;
+      } else if (multiple && key.name === "space") {
+        if (current && !selected.delete(current)) selected.add(current);
+      } else {
+        if (key.name === "backspace") query = Array.from(query).slice(0, -1).join("");
+        else if (key.ctrl && key.name === "u") query = "";
+        else if (char && !key.ctrl && !key.meta && !/\p{Cc}/u.test(char)) query += char;
+        else return;
+        matches = filter(list, query);
+        cursor = 0;
+      }
+    });
+    return prompt;
+  }
   // Status checks never change the ordering or selection. Limit concurrent Git processes.
   let done = false;
   const queue = list.filter((r) => r.target);
@@ -216,7 +226,19 @@ export async function pick(
   const loading = Promise.all(Array.from({ length: 4 }, load));
   if (list.length <= 8) await loading;
   try {
-    return answer(await prompt.prompt())!;
+    for (;;) {
+      const result = answer(await picker().prompt())!;
+      const missing = hidden();
+      if (
+        !multiple ||
+        !missing.length ||
+        (await confirmHidden(preview ? "preview" : "open", missing))
+      )
+        return result;
+      query = "";
+      cursor = 0;
+      matches = list;
+    }
   } finally {
     done = true;
   }

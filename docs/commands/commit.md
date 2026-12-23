@@ -191,7 +191,7 @@ Update the formatted subject and length warning as the user types. Prefill prior
 | `worktree commit --amend -a`               | Apply the usual all-files selection and partial staging checks.                                                                      |
 | `worktree commit --amend -n`               | Preview the amendment and any required approvals.                                                                                    |
 
-Start from the previous commit, including its author, type, scope, ticket, breaking marker, body and trailers. Preserve everything the user leaves unchanged. Keep a nonconventional message intact unless the user chooses to replace it. Never regenerate an existing message from the current branch automatically.
+Start from the previous commit, including its author, type, scope, ticket, breaking marker, body and trailers. Preserve everything the user leaves unchanged. Keep a nonconventional message intact unless the user edits it. When a scope, ticket or breaking marker needs a type, ask the user to choose one and show the resulting subject before saving. Escape discards the pending edit. Never regenerate an existing message from the current branch automatically.
 
 Show the previous short hash and subject. Distinguish newly selected changes relative to HEAD from the contents of the resulting commit. With nothing staged, allow editing only the message without selecting unrelated working changes. Reject an unchanged message with no content changes. Require an existing, non-merge tip. Never amend an older commit.
 
@@ -386,6 +386,8 @@ Read the final subject, short hash and statistics from the actual commit. Report
 ```
 
 Show the proposed message, file selection, statistics, blockers and pending approvals. Identify skipped verification hooks when applicable. Collect missing inputs interactively as needed. Never request execution approval during a preview. Leave the repository, index, working files, refs and configuration unchanged. Never fetch, run hooks or project commands, launch an editor or sign a commit. Hook and signing outcomes cannot be predicted.
+
+Git may refresh a shared split-index file's timestamp while reading it. Preserve its contents and the staged selection. Reject hidden `assume-unchanged` and `skip-worktree` entries when checking the index in previews and real commits.
 
 Disable external Git filters during status checks and preview staging, including required filters. Warn when a filter applies to a changed path. The preview uses the existing staged content or the unfiltered working copy, so the file list, diff and statistics can differ from a real commit. Real commits use the configured filters.
 

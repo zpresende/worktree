@@ -1,3 +1,5 @@
+import { worktreeRoot } from "./directory";
+import { labelProblem } from "./tickets";
 import {
   closeSync,
   fstatSync,
@@ -20,31 +22,55 @@ export function hasConfig(path: string): boolean {
   return !!stat;
 }
 
-// Keep usable preferences when a manually edited file contains an invalid field.
-// Setup must still let the user open that file to repair it.
 export class InvalidConfig extends Error {}
 
-export function readSettings(path: string, global: boolean, strict = false): Settings {
+export function readSettings(
+  path: string,
+  global: boolean,
+  strict = false,
+  main = dirname(path),
+): Settings {
+  if (!hasConfig(path))
+    throw new InvalidConfig(
+      "Configuration disappeared at " + displayPath(path) + ". Run the command again.",
+    );
+  let raw: string;
+  try {
+    raw = readFileSync(path, "utf8");
+  } catch {
+    throw new InvalidConfig("Cannot read configuration from " + displayPath(path) + ".");
+  }
+  return parseSettings(raw, displayPath(path), main, global, strict);
+}
+
+export function parseSettings(
+  raw: string,
+  source: string,
+  main: string,
+  global = false,
+  strict = true,
+): Settings {
   function report(message: string) {
     if (strict) throw new InvalidConfig(message);
     console.warn(message);
   }
-  if (!hasConfig(path)) return {};
   let data: unknown;
   try {
-    data = JSON.parse(readFileSync(path, "utf8"));
+    data = JSON.parse(raw);
   } catch {
-    report(`Cannot read JSON from ${displayPath(path)}.`);
+    report(`Cannot read JSON from ${source}.`);
     return {};
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    report(`Invalid settings in ${displayPath(path)}. Expected a JSON object.`);
+    report(`Invalid settings in ${source}. Expected a JSON object.`);
     return {};
   }
   const schema = global ? globalConfig : projectConfig;
   const settings: Settings = {};
   const warnings: string[] = [];
   let unknown = false;
+  // Recover valid fields for config and setup. Check relationships after all fields
+  // are available, regardless of the order in which the user wrote them.
   for (const [key, value] of Object.entries(data)) {
     if (!Object.hasOwn(projectConfig.shape, key)) {
       warnings.push(`${JSON.stringify(key)} — Unknown setting.`);
@@ -55,13 +81,29 @@ export function readSettings(path: string, global: boolean, strict = false): Set
       warnings.push(`"${key}" — Set this in .worktree.json for each project.`);
       continue;
     }
-    const result = schema.safeParse({ [key]: value });
-    if (result.success) Object.assign(settings, result.data);
-    else warnings.push(`"${key}" — ${settingHelp[key as keyof Settings]}`);
+    const field = key as keyof Settings;
+    const result = projectConfig.shape[field].safeParse(value);
+    if (result.success) Object.assign(settings, { [field]: result.data });
+    else warnings.push(`"${key}" — ${settingHelp[field]}`);
+  }
+  const problem = labelProblem(settings.noTicketLabel, settings.ticketPrefix);
+  if (problem) {
+    warnings.push('"noTicketLabel" — ' + problem);
+    delete settings.noTicketLabel;
+  }
+  if (settings.worktreeDirectory) {
+    try {
+      worktreeRoot(main, settings.worktreeDirectory);
+    } catch (error) {
+      warnings.push(
+        '"worktreeDirectory" — ' + (error instanceof Error ? error.message : String(error)),
+      );
+      delete settings.worktreeDirectory;
+    }
   }
   if (warnings.length) {
     const supported = unknown ? `\nSupported keys · ${Object.keys(schema.shape).join(", ")}` : "";
-    report(`Invalid settings in ${displayPath(path)}.\n  ${warnings.join("\n  ")}${supported}`);
+    report(`Invalid settings in ${source}.\n  ${warnings.join("\n  ")}${supported}`);
   }
   return settings;
 }

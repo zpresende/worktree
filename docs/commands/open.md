@@ -104,7 +104,8 @@ Use muted, right-aligned relative times. Hide times first on narrow screens. Lea
 
 - Search branch names, ticket IDs, PR numbers and directory paths with case-insensitive fuzzy matching. Rank exact matches first, then relevance, then recent activity. Keep unavailable entries disabled. Clearing the search restores the original order.
 - Use ↑ and ↓ to move and Enter to open a single selection. Collapse the picker after selection. An ordinary checkout needs no second confirmation.
-- Show a clear empty result when the filter has no matches. If all registrations are unavailable, explain why and give [recovery guidance](#worktree-states). Escape or Ctrl+C interrupts the operation.
+- Show a clear empty result when the filter has no matches. If all registrations are unavailable, explain why and give [recovery guidance](#worktree-states). Escape from the picker or Ctrl+C interrupts the operation.
+- In multiple selection, show the count and names of worktrees hidden by search. Ask before including hidden selections. Default to **Review selection**, which clears the filter and keeps the selection. Escape from that confirmation also returns to the picker.
 
 ```text
 ┌  Open worktrees · shop

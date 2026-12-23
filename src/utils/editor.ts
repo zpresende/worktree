@@ -121,25 +121,8 @@ function resolveEditor(editor: Editor, fallback?: KnownEditor): Launcher {
   return { command: process.platform === "darwin" ? ["open", "-t"] : ["xdg-open"] };
 }
 
-// macOS open -t delegates to the default plain-text editor. Query it without opening a file.
-function defaultTextEditor(): string | undefined {
-  if (process.platform !== "darwin") return;
-  const script = `
-    ObjC.import('AppKit')
-    $.NSBundle.bundleWithIdentifier('com.apple.UniformTypeIdentifiers').load
-    const type = $.NSClassFromString('UTType').typeWithIdentifier('public.plain-text')
-    const app = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenContentType(type)
-    ObjC.unwrap(app.URLByDeletingPathExtension.lastPathComponent)
-  `;
-  const result = spawnSync("/usr/bin/osascript", ["-l", "JavaScript", "-e", script], {
-    encoding: "utf8",
-    timeout: 1500,
-  });
-  return result.status === 0 ? result.stdout.trim() || undefined : undefined;
-}
-
 export function detectedEditorName(fallback?: KnownEditor) {
-  return resolveEditor("auto", fallback).name ?? defaultTextEditor() ?? "System default";
+  return resolveEditor("auto", fallback).name ?? "No editor detected";
 }
 
 export function editorLabel(editor: Editor, fallback?: KnownEditor) {

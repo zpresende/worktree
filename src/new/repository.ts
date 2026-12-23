@@ -1,7 +1,11 @@
-import { statSync, lstatSync, realpathSync, mkdirSync, rmdirSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { checkDirectory, worktreeRoot } from "../config/directory";
+import { leadingTicket } from "../config/tickets";
+import { lstatSync, realpathSync, mkdirSync, rmdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { baseBranches, git, type Repository } from "../utils/git";
 import { UsageError } from "./naming";
+
+export class BranchExists extends Error {}
 
 export class DirectoryError extends Error {
   constructor(
@@ -14,36 +18,24 @@ export class DirectoryError extends Error {
 }
 
 export function destination(repo: Repository, directory: string, branch: string) {
-  const parent = resolve(
-    repo.main,
-    directory.replaceAll("{repo}", () => basename(repo.main)),
-  );
+  const parent = worktreeRoot(repo.main, directory);
   const path = join(parent, branch);
   if (/\p{Cc}/u.test(path))
     throw new UsageError(
       "The destination contains control characters. Choose another worktreeDirectory.",
     );
-  validateParent(path);
+  checkDirectory(dirname(path));
   return path;
 }
 
-function validateParent(path: string) {
-  let parent = dirname(path);
-  while (!lstatSync(parent, { throwIfNoEntry: false })) parent = dirname(parent);
-  if (!statSync(parent, { throwIfNoEntry: false })?.isDirectory())
-    throw new DirectoryError("Expected a directory at", parent, "Check worktreeDirectory.");
-  if ([path, realpathSync(parent)].some((value) => value.toLowerCase().split("/").includes(".git")))
-    throw new UsageError("Choose a worktreeDirectory outside Git's metadata.");
-}
-
 export function inspect(repo: Repository) {
-  const { detected, branches } = baseBranches(repo.main);
+  const { detected, remoteBase, branches } = baseBranches(repo.main);
   const remotes = git(repo.main, ["remote"])
     .split("\n")
     .filter(Boolean)
     .sort((a, b) => b.length - a.length);
   const remoteOf = (name: string) => remotes.find((r) => name.startsWith(r + "/"));
-  return { detected, branches, remotes, remoteOf };
+  return { detected, remoteBase, branches, remotes, remoteOf };
 }
 type Snapshot = ReturnType<typeof inspect>;
 
@@ -52,9 +44,18 @@ export function startingPoint(
   state: Snapshot,
   requested: string | undefined,
   fetch: boolean,
+  policy: "checkout" | "origin" = "checkout",
 ) {
   const name = requested ?? state.detected;
   const autoRemote = !requested && state.remotes.includes("origin") ? "origin" : undefined;
+  if (!requested && policy === "origin" && !state.remoteBase)
+    return {
+      name: "origin/HEAD",
+      ref: undefined,
+      cwd: repo.main,
+      remote: autoRemote,
+      fetch: fetch && !!autoRemote,
+    };
   if (name === "HEAD")
     return {
       name,
@@ -141,7 +142,7 @@ export function conflicts(
   if (lstatSync(path, { throwIfNoEntry: false }))
     throw new DirectoryError("Destination already exists at", path, "Choose a different path.");
   if (state.branches.has("refs/heads/" + branch))
-    throw new Error(`Local branch already exists: ${branch}. Choose a different name.`);
+    throw new BranchExists(`Local branch already exists: ${branch}. Choose a different name.`);
   const duplicate = new Set<string>();
   const exact: string[] = [];
   const ticketPattern = ticket
@@ -153,19 +154,26 @@ export function conflicts(
     const prefix = remote ? (state.remoteOf(short) ?? short.split("/")[0]) : undefined;
     const local = prefix ? short.slice(prefix.length + 1) : short;
     if (remote && local === branch) exact.push(short);
-    const ticketless = label && local.split("/")[1]?.startsWith(label + "-");
+    const segment = local.split("/")[1];
+    const ticketless =
+      label &&
+      segment &&
+      !leadingTicket(segment) &&
+      segment.toUpperCase().startsWith(label.toUpperCase() + "-");
     if (!ticketless && ticketPattern?.test(local)) duplicate.add(local);
   }
   if (exact.length)
-    throw new Error(`Remote branch already exists: ${exact.join(", ")}. Choose a different name.`);
+    throw new BranchExists(
+      `Remote branch already exists: ${exact.join(", ")}. Choose a different name.`,
+    );
   return [...duplicate].sort();
 }
 
 // Reserve the leaf exclusively. Git otherwise accepts an existing empty directory.
 export function reserve(path: string) {
-  validateParent(path);
+  checkDirectory(dirname(path));
   mkdirSync(dirname(path), { recursive: true });
-  validateParent(path);
+  checkDirectory(dirname(path));
   mkdirSync(path);
   const created = lstatSync(path);
   return () => {

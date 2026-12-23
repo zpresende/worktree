@@ -112,3 +112,33 @@ export function saveReview(main: string, branch: string, review: Review) {
   for (const [key, value] of Object.entries({ ...review, source: evidence(review) }))
     git(main, ["config", "--local", "branch." + branch + ".worktreePr" + key, value]);
 }
+
+// A review may be renamed or kept without its checkout. Resolve ownership before
+// fetching, offering creation, or selecting anything for removal.
+export function resolveReview(
+  main: string,
+  number: string,
+  url?: string,
+  records = reviewSettings(main),
+) {
+  const candidates = [...records].filter(
+    ([branch, fields]) =>
+      branch === "pr/" + number ||
+      fields.get("number") === number ||
+      fields.get("url")?.endsWith("/pull/" + number),
+  );
+  if (candidates.length > 1)
+    throw new Error("Multiple branches claim PR #" + number + ". Inspect local Git settings.");
+  const branch = candidates[0]?.[0] ?? "pr/" + number;
+  const review = recorded(main, branch, records);
+  if (
+    review &&
+    (review.number !== number ||
+      (url && review.url !== url) ||
+      remoteRepo(main, review.remote) !== prUrl(review.url)?.repo)
+  )
+    throw new Error(
+      "The recorded PR repository does not match the request or remote. Inspect local Git settings.",
+    );
+  return { branch, review };
+}

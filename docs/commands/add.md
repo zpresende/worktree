@@ -51,7 +51,7 @@ With no target, show a searchable single selection. With `--remote`, limit the r
 └  ↑/↓ to navigate · Enter to select
 ```
 
-Use fuzzy matching only while searching the picker. Combine a local branch and its actual upstream into one entry. Keep distinct remote sources visible. If all matches are occupied, print their locations and explain how to open one by name. Escape or Ctrl+C interrupts selection.
+Escape from checkout review returns to the branch picker when one was used. Rebuild the plan for the new selection without fetching again. Use fuzzy matching only while searching the picker. Combine a local branch and its actual upstream into one entry. Keep distinct remote sources visible. If all matches are occupied, print their locations and explain how to open one by name. Escape or Ctrl+C interrupts selection.
 
 ### Explicit targets
 
@@ -137,7 +137,7 @@ Pin the full Git object ID for checkout. When GitHub supplies a head ID, compare
 
 ### Destination and safety
 
-Resolve `worktreeDirectory` from the main checkout, even when invoked inside a linked checkout. Replace `{repo}` with the main directory name and append the exact local branch name, preserving case and slash-separated components.
+Resolve `worktreeDirectory` from the main checkout, even when invoked inside a linked checkout. Expand a leading `~/` against the user's home directory and reject symlinked parents and paths inside `.git`. Replace `{repo}` with the main directory name and append the exact local branch name, preserving case and slash-separated components.
 
 | Target in `shop`                        | Default destination from the main checkout      |
 | --------------------------------------- | ----------------------------------------------- |
@@ -162,7 +162,9 @@ Record the matched repository, PR number, remote and last successfully checked-o
     worktreePrHead = 0123456789abcdef0123456789abcdef01234567
 ```
 
-Store the full object ID in the repository's object format. These are local review records, separate from user preferences and Git upstream settings. Never put them in the tracked project configuration. Write the head after verified checkout or update, before optional setup. If recording fails, preserve the checkout, report incomplete setup and identify the metadata that needs attention.
+Store the full object ID in the repository's object format. These are local review records, separate from user preferences and Git upstream settings. Never put them in the tracked project configuration. Record the PR number before creating a new review branch. Incomplete records block opening, synchronization and removal until the identity is resolved. Write the head after verified checkout or update, before optional setup. If a hook fails after Git attaches the expected branch and commit, preserve the identity as unverified. The next editor launch requires confirmation and normal sync still excludes the review. If recording fails, preserve the checkout, report incomplete setup and identify the metadata that needs attention.
+
+The `add`, `open` and `remove` commands accept a single `--pr` option, including its `-p` spelling. Reject repeated selectors with exit code `2` before fetching or changing a checkout. Resolve PR numbers and URLs through the saved branch settings, which Git moves on rename. Reuse the registered path and current branch name for updates. Reject conflicting records and verify the saved remote against its current fetch URL.
 
 An existing `pr/456` must have matching, consistent metadata before the CLI can treat it as that PR. Block ambiguous ownership, a different repository with the same PR number, a changed remote pointing elsewhere or an unrelated branch occupying the name. Never infer ownership from a path or branch prefix. Preserve review protections when accessing a recorded review by branch name.
 
@@ -200,18 +202,18 @@ This example assumes a verified same-repository PR and an enabled editor. Use **
 
 No additional configuration keys or setup questions are required. Apply CLI overrides, invoking project settings, global preferences and built-in defaults in that order. Use the invoking project for selection, directory, fetch and editor preferences. A PR cannot choose its own destination or editor.
 
-For a new directory, inspect the tracked `.worktree.json` at the exact selected commit before checkout. Use its ordered `postCreateCommands` when specified, including an explicit empty array. Otherwise use applicable personal settings from the main checkout, then `[]`. Never inherit a different branch's shared command list. Validate the selected settings and identify the source of any error. Never execute commands to discover the plan.
+For a new directory, inspect the tracked `.worktree.json` at the exact selected commit before checkout. Use that file's ordered `postCreateCommands`, defaulting to `[]` when the key is absent. Only when the file itself is absent can the main checkout's untracked personal settings supply commands. Never inherit a different branch's shared command list. Validate the selected settings and identify the source of any error. Never execute commands to discover the plan.
 
 ### New worktrees
 
-Display the exact commands in execution order and complete approval before creating a branch, creating a worktree or moving a tip. Empty lists and `--no-setup` skip command approval. The editor decision can still apply.
+Default to **Skip commands** for new approvals and **Skip installation** for updates. Display the exact commands in execution order and complete approval before creating a branch, creating a worktree or moving a tip. Empty lists and `--no-setup` skip command approval. The editor decision can still apply.
 
-| Source                                     | Approval                                                                                                                      |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Ordinary branch, previously approved list  | Share [creation trust](new.md#before-creation) with `new` for the same repository and identical ordered commands.             |
-| Ordinary branch, first use or changed list | Offer **Run once**, **Always trust these commands for this project**, **Choose commands…**, **Skip setup** and **Cancel**.    |
-| Verified same-repository PR                | Require fresh approval for this revision. Default to **Run once**. Offer **Choose commands…**, **Skip setup** and **Cancel**. |
-| Fork or unknown source                     | Combine command and editor choices in one screen. Start with optional actions unchecked.                                      |
+| Source                                     | Approval                                                                                                                         |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Ordinary branch, previously approved list  | Share [creation trust](new.md#before-creation) with `new` for the same repository and identical ordered commands.                |
+| Ordinary branch, first use or changed list | Offer **Run once**, **Always trust these commands for this project**, **Choose commands…**, **Skip commands** and **Cancel**.    |
+| Verified same-repository PR                | Require fresh approval for this revision. Default to **Skip commands**. Offer **Run once**, **Choose commands…** and **Cancel**. |
+| Fork or unknown source                     | Combine command and editor choices in one screen. Start with optional actions unchecked.                                         |
 
 Treat a PR as internal only when its source repository is verified against the matched base repository. An unchanged install command can execute code changed by the PR. Never reuse or persist command approvals for PRs, including remembered project commands and dependency installs.
 
@@ -248,7 +250,7 @@ When relevant changes warrant it and `installDependenciesOnSync` permits it, off
 
 Run approved commands sequentially in one non-interactive Bash session starting in the target directory. Preserve its environment between steps. Initialize NVM for `nvm use` and read the selected checkout's `.nvmrc`. If Node is missing, offer to install and use the requested version, keep the current version or stop setup. Installation always requires explicit approval.
 
-Show the active command, position and elapsed time. Hide ordinary output unless verbose. On failure, show the command and captured output before offering **Retry failed command**, **Skip failed command** or **Stop setup**. Retry only the failed step and warn that partial side effects may repeat. Skip dependent steps after a failed prerequisite. Skipping a failed command or stopping leaves setup incomplete. Without prompts, stop at the first failure.
+Default to stopping after a command fails. Warn before retrying because the previous attempt may already have changed files. Show the active command, position and elapsed time. Hide ordinary output unless verbose. On failure, show the command and captured output before offering **Retry failed command**, **Skip failed command** or **Stop setup**. Retry only the failed step and warn that partial side effects may repeat. Skip dependent steps after a failed prerequisite. Skipping a failed command or stopping leaves setup incomplete. Without prompts, stop at the first failure.
 
 Always preserve the worktree and report its location and unfinished steps. After incomplete setup, offer to open only when permitted. Ctrl+C interrupts the running command, skips remaining work and suppresses editor launch.
 
@@ -375,11 +377,11 @@ worktree remove --all --dry-run
 
 A PR head fetched through a pull request ref can be absent from every remote-tracking branch. Using only ordinary publication checks can incorrectly flag the contributor's commits as unpublished and skip a clean review in bulk removal.
 
-| Verified state                                                                     | Removal decision                                                                                                              |
-| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Review tip equals the recorded PR head                                             | Count the reviewed history as accounted for. Allow ordinary confirmation and bulk eligibility even without an upstream.       |
-| Review tip descends from the recorded head                                         | Check commits beyond the recorded head against the normal retained base and cached remote refs. Protect any unpublished work. |
-| History diverged, metadata missing or inconsistent, or recorded commit unavailable | Grant no review exemption. Apply normal history checks and preserve the branch when safety cannot be established.             |
+| Verified state                                           | Removal decision                                                                                                              |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Review tip equals the recorded PR head                   | Count the reviewed history as accounted for. Allow ordinary confirmation and bulk eligibility even without an upstream.       |
+| Review tip descends from the recorded head               | Check commits beyond the recorded head against the normal retained base and cached remote refs. Protect any unpublished work. |
+| History diverged or the branch has no PR metadata at all | Grant no review exemption. Apply normal history checks and preserve the branch when safety cannot be established.             |
 
 The recorded head describes what was reviewed locally. It makes no claim about the PR's current state on GitHub. Never advance it on a local commit. Never exempt unrelated history or override base-branch protection. Show additional unpublished commits for individual review. Skip such branches in bulk unless keeping them. Neither `--force` nor `--yes` approves loss of unpublished commits.
 

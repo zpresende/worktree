@@ -14,16 +14,10 @@ import { fileLabel, type Selection, type Snapshot } from "../commit/index";
 import { ticketId, UsageError } from "../new/naming";
 import { interactive, visible } from "../new/output";
 import { choose } from "./new";
-import { answer, Cancelled } from "./setup";
+import { answer, Cancelled, checklist, Declined } from "./navigation";
 import { SuggestedTextPrompt } from "./suggested-text";
 
 const cancel = "Cancel";
-export class Declined extends Error {
-  constructor() {
-    super("Cancelled. No changes made.");
-  }
-}
-
 export async function permission(
   reason: string,
   question: string,
@@ -37,13 +31,14 @@ export async function permission(
     return;
   }
   if (!interactive) throw new Error("Review the risk and supply " + flag + " to proceed.");
-  if ((await choose(question, [action, cancel], cancel)) === cancel) throw new Declined();
+  if ((await choose(question, [action, cancel], cancel)) === cancel)
+    throw new Declined("Cancelled. No changes made.");
 }
 
 async function pick(snapshot: Snapshot, selection: Selection, opts: Options) {
   const files = snapshot.files;
   const values = answer(
-    await p.multiselect({
+    await checklist({
       message: "Which changes would you like to commit?",
       options: files.map((f) => ({
         value: f.path,
@@ -84,7 +79,7 @@ async function partial(snapshot: Snapshot, selection: Selection, opts: Options) 
     include,
     cancel,
   ]);
-  if (choice === cancel) throw new Declined();
+  if (choice === cancel) throw new Declined("Cancelled. No changes made.");
   selection.expand = choice === include;
 }
 
@@ -173,6 +168,9 @@ async function edit(d: Details, settings: Values) {
         (await choose("Mark as a breaking change?", ["Yes", "No"], d.breaking ? "Yes" : "No")) ===
         "Yes";
       break;
+  }
+  if (!d.type && (d.scope || d.ticket || d.breaking)) {
+    d.type = await choose("Choose a commit type to include this detail", settings.commitTypes);
   }
 }
 
@@ -280,11 +278,15 @@ export async function planCommit(
             if (!opts.staged && files.length) actions.push("Edit file selection");
             actions.push(cancel);
             const choice = await choose("What would you like to do?", actions);
-            if (choice === cancel) throw new Declined();
+            if (choice === cancel) throw new Declined("Cancelled. No changes made.");
             if (choice === submit) break;
             editing = true;
             if (choice === "Review changes") snapshot.diff(true);
-            if (choice === "Edit commit details") await edit(d, settings);
+            if (choice === "Edit commit details") {
+              const draft = { ...d };
+              await edit(draft, settings);
+              Object.assign(d, draft);
+            }
             if (choice === "Edit file selection") {
               const next = await pick(snapshot, selection, opts);
               await partial(snapshot, next, opts);
@@ -296,7 +298,7 @@ export async function planCommit(
         i++;
       } catch (e) {
         if (!(e instanceof Cancelled) || !escape) throw e;
-        if (!editing && --i < 0) throw new Declined();
+        if (!editing && --i < 0) throw new Declined("Cancelled. No changes made.");
       }
     }
   } finally {

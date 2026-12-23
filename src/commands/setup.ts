@@ -1,7 +1,9 @@
+import { Wizard } from "../prompts/wizard";
+import { Declined, navigable } from "../prompts/navigation";
 import { basename, join } from "node:path";
 import * as p from "@clack/prompts";
 import { createConfigs, type ConfigFile } from "../config/files";
-import { loadConfiguration } from "../config/resolve";
+import { loadConfiguration, warnCommitMappings } from "../config/resolve";
 import { commandTrust } from "../config/trust";
 import { globalConfig, projectConfig } from "../config/schema";
 import { confirmSave, preferences, projectWizard } from "../prompts/setup";
@@ -13,10 +15,10 @@ type Options = { global?: boolean; open: boolean };
 
 export async function setup(options: Options) {
   const repo = options.global ? undefined : findRepository();
-  if (!options.global && !repo) throw new Error("Run project setup inside a Git repository.");
+  if (!options.global && !repo) throw new Error("Run worktree setup inside a Git repository.");
   const { globalPath, global: saved, projectPath, settings } = loadConfiguration(repo);
+  warnCommitMappings(settings);
   if (repo && tracked(repo.root)) {
-    if (!projectPath) throw new Error("Restore the tracked configuration before running setup.");
     console.warn(
       `${projectPath} is already tracked. Local ignore rules cannot hide tracked changes.`,
     );
@@ -31,35 +33,41 @@ export async function setup(options: Options) {
     throw new Error("Run setup in an interactive terminal.");
   }
 
-  const files: ConfigFile[] = [];
-  if (repo) {
-    p.intro("Project setup · " + basename(repo.root));
-    const draft = await projectWizard(repo.root, repo.main, saved);
-    if (draft.global) {
-      files.push({ path: globalPath, scope: "global", settings: globalConfig.parse(draft.global) });
+  p.intro(repo ? "Project setup · " + basename(repo.root) : "Global preferences");
+  p.log.info("Esc goes back one step. Ctrl+C cancels setup.");
+  const wizard = new Wizard();
+  const { files, action } = await wizard.run(async () => {
+    const files: ConfigFile[] = [];
+    if (repo) {
+      const draft = await projectWizard(wizard, repo.root, repo.main, saved);
+      if (draft.global) {
+        files.push({
+          path: globalPath,
+          scope: "global",
+          settings: globalConfig.parse(draft.global),
+        });
+      }
+      const path = join(draft.personal ? repo.main : repo.root, configName);
+      if (draft.personal && tracked(repo.main)) {
+        throw new Error(`${path} is already tracked. Cannot create a personal config.`);
+      }
+      files.push({
+        path,
+        scope: draft.personal ? "personal" : "shared",
+        settings: projectConfig.parse(draft.settings),
+      });
+    } else {
+      files.push({
+        path: globalPath,
+        scope: "global",
+        settings: globalConfig.parse(await preferences(wizard)),
+      });
     }
-    const path = join(draft.personal ? repo.main : repo.root, configName);
-    if (draft.personal && tracked(repo.main)) {
-      throw new Error(`${path} is already tracked. Cannot create a personal config.`);
-    }
-    files.push({
-      path,
-      scope: draft.personal ? "personal" : "shared",
-      settings: projectConfig.parse(draft.settings),
-    });
-  } else {
-    p.intro("Global preferences");
-    files.push({
-      path: globalPath,
-      scope: "global",
-      settings: globalConfig.parse(await preferences()),
-    });
-  }
 
-  const action = await confirmSave(files, options.open);
+    return { files, action: await navigable(() => confirmSave(files, options.open)) };
+  });
   if (action === "cancel") {
-    p.cancel("Cancelled. No changes made.");
-    return;
+    throw new Declined("Cancelled. No changes made.");
   }
   createConfigs(files);
   const personal = files.find((file) => file.scope === "personal");

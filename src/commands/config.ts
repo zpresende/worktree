@@ -1,9 +1,9 @@
 import { basename } from "node:path";
 import { styleText } from "node:util";
-import { resolveConfiguration } from "../config/resolve";
+import { resolveConfiguration, warnCommitMappings } from "../config/resolve";
 import { globalConfig, type Settings } from "../config/schema";
 import { displayPath } from "../utils/display-path";
-import { detectedEditorName } from "../utils/editor";
+import { detectedEditorName, fallbackOptions } from "../utils/editor";
 import { findRepository } from "../utils/git";
 
 const groups = {
@@ -27,8 +27,12 @@ function printable(value: string) {
 
 function formatValue(key: keyof Settings, settings: Settings): string {
   const value = settings[key];
-  if (key === "editor" && value === "auto")
-    return `auto (${detectedEditorName(settings.fallbackEditor)})`;
+  if (key === "editor") {
+    if (value === "auto") return `auto (${detectedEditorName(settings.fallbackEditor)})`;
+    if (!fallbackOptions().some((editor) => editor.value === value))
+      return `${value} (unavailable, auto: ${detectedEditorName(settings.fallbackEditor)})`;
+  }
+  if (value === null) return key === "maxCommitSubjectLength" ? "Disabled" : "Not set";
   if (value === undefined) return key === "baseBranch" ? "Auto-detect" : "Not set";
   if (Array.isArray(value)) {
     if (key === "postCreateCommands" || key === "postSyncCommands")
@@ -40,7 +44,8 @@ function formatValue(key: keyof Settings, settings: Settings): string {
 
 export function config(options: { global?: boolean }) {
   const repo = options.global ? undefined : findRepository();
-  const { values, source, globalPath, projectPath } = resolveConfiguration(repo);
+  const { values, source, globalPath, projectPath, localBaseFallback } = resolveConfiguration(repo);
+  warnCommitMappings(values);
   const title = repo ? basename(repo.root) : options.global ? "Global" : "Outside a Git repository";
   const sections = Object.entries(groups)
     .map(([label, keys]) => ({
@@ -102,6 +107,12 @@ export function config(options: { global?: boolean }) {
       }
     }
   }
+  if (localBaseFallback)
+    lines.push(
+      "│",
+      "│  Local fallback for new and remove only.",
+      "│  Set baseBranch for sync and commit protection.",
+    );
   lines.push("└");
   console.log(lines.join("\n"));
 }

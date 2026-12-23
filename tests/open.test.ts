@@ -172,7 +172,7 @@ test("picker ranks recent activity and supports search, empty matches, cancellat
   const output = await terminal(
     ["open"],
     [
-      ["Enter to open", "xyz"],
+      ["Enter to open", "zzzzzzzz"],
       ["No matching worktrees", "\x15aph" + enter],
     ],
   );
@@ -183,7 +183,10 @@ test("picker ranks recent activity and supports search, empty matches, cancellat
     [
       ["0 selected", " "],
       ["1 selected", "bet "],
-      ["2 selected", enter],
+      // A fuzzy match can include the random temporary directory name.
+      ["2 selected", "\x15zzzzzzzz"],
+      ["2 hidden by search", enter],
+      ["Include worktrees hidden", down + enter],
     ],
   );
   expect(read(log)).toEndWith("--new " + first + "\n--new " + second + "\n");
@@ -328,7 +331,7 @@ test("unsupported window controls warn for one and require a decision for a batc
 
 test("help and invalid options are independent of editor launching", () => {
   expect(run(["open", "--help"], 0, home).stdout).toContain("--print-path");
-  run(["open"], 1);
+  run(["open"], 2);
   for (const args of [
     ["-m", "."],
     ["--main", "-p", "1"],
@@ -402,7 +405,7 @@ test("opening a missing remote branch respects tracking, setup approval and cach
     ["open", "321"],
     [
       ["Create and open", enter],
-      ["Run these commands in the new worktree?", enter],
+      ["Run these commands in the new worktree?", down.repeat(2) + enter],
     ],
   );
   const path = pathOf("321");
@@ -469,7 +472,7 @@ test("setup cannot silently change the approved checkout before the delegated la
     ["open", "available"],
     [
       ["Create and open", enter],
-      ["Run these commands in the new worktree?", enter],
+      ["Run these commands in the new worktree?", down.repeat(2) + enter],
     ],
     3,
   );
@@ -504,4 +507,42 @@ test("previews and picker status never execute Git filters before opening", asyn
   await terminal(["open", "-n"], [["Enter to preview", enter]]);
   expect(existsSync(join(home, "ran-filter"))).toBeFalse();
   expect(existsSync(log)).toBeFalse();
+});
+
+test("Escape reviews hidden selections without opening anything", async () => {
+  link("alpha");
+  link("beta");
+  const text = await terminal(
+    ["open", "-m"],
+    [
+      ["0 selected", " "],
+      ["1 selected", "zzzzzzzz"],
+      ["hidden by search", enter],
+      ["Include worktrees hidden", "\x1b"],
+      ["1 selected", "\x03"],
+    ],
+    130,
+  );
+  expect(text).toContain("Hidden worktrees");
+  expect(existsSync(log)).toBeFalse();
+});
+
+test("opening during a slow history write preserves both visits", () => {
+  link("first");
+  link("second");
+  run(["open", "first"]);
+  const file = join(history, readdirSync(history)[0]!);
+  env.TEST_HISTORY_LOCK = file + ".lock";
+  // Hold a competing writer's lock from the moment the editor launches.
+  writeFileSync(
+    env.EDITOR!,
+    [
+      "#!/bin/sh",
+      'mkdir "$TEST_HISTORY_LOCK" || exit 1',
+      '(sleep 0.8; rmdir "$TEST_HISTORY_LOCK") </dev/null >/dev/null 2>&1 &',
+      "exit 0",
+    ].join("\n"),
+  );
+  expect(run(["open", "second"]).stderr).not.toContain("history");
+  expect(JSON.parse(read(file))).toHaveLength(2);
 });

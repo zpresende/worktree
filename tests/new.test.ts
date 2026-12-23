@@ -42,7 +42,7 @@ const enter = "\r",
   down = "\x1b[B",
   trust = "Run these commands in the new worktree?",
   recover = "How would you like to continue?";
-type Step = [string, string];
+type Step = [string, string, (() => void)?];
 async function terminal(args: string[], steps: Step[], status = 0) {
   let output = "",
     offset = 0,
@@ -60,6 +60,7 @@ async function terminal(args: string[], steps: Step[], status = 0) {
         if (next && stripVTControlCharacters(output.slice(offset)).includes(next[0])) {
           offset = output.length;
           step++;
+          next[2]?.();
           term.write(next[1]);
         }
       },
@@ -354,7 +355,7 @@ test("approval is scoped to the ordered commands, setup state persists and stdou
   config({ postCreateCommands: commands });
   expect(run(["fix", "one"], 1).stderr).toContain("--no-setup");
   expect(existsSync(trees)).toBeFalse();
-  await terminal(["fix", "one"], [[trust, down + enter]]);
+  await terminal(["fix", "one"], [[trust, "\x1b[A".repeat(2) + enter]]);
   expect(read(join(trees, "fix/one/result"))).toBe("ok");
   const { stdout, stderr } = run(["fix", "two", "--print-path", "--verbose"]);
   expect(stdout).toBe(join(trees, "fix/two") + "\n");
@@ -376,13 +377,13 @@ test("retry only the failed step, skip continues and stop preserves the worktree
   const text = await terminal(
     ["fix", "retry"],
     [
-      [trust, down + enter],
-      [recover, enter],
+      [trust, "\x1b[A".repeat(2) + enter],
+      [recover, down + enter],
     ],
   );
   expect(text).toContain("oops");
   expect(read(join(trees, "fix/retry/count"))).toBe("once\n");
-  await terminal(["fix", "skip"], [[recover, down + enter]], 3);
+  await terminal(["fix", "skip"], [[recover, "\x1b[A" + enter]], 3);
   expect(existsSync(join(trees, "fix/skip/done"))).toBeTrue();
   expect(read(join(home, "opened"))).toBe(join(trees, "fix/skip"));
   const result = run(["fix", "stop", "--print-path"], 3);
@@ -421,7 +422,7 @@ nvm(){
   await terminal(
     ["feature", "stop"],
     [
-      [trust, down + enter],
+      [trust, "\x1b[A".repeat(2) + enter],
       [prompt, enter],
     ],
     3,
@@ -437,12 +438,12 @@ test("interrupting a running command leaves the worktree and suppresses editor l
   const text = await terminal(
     ["fix", "interrupt"],
     [
-      [trust, enter],
+      [trust, down.repeat(2) + enter],
       ["[1/2] sleep 15", "\x03"],
     ],
     130,
   );
-  expect(text).toContain("Setup interrupted");
+  expect(text).toContain("Worktree creation interrupted");
   expect(existsSync(join(trees, "fix/interrupt/.git"))).toBeTrue();
   expect(existsSync(join(trees, "fix/interrupt/done"))).toBeFalse();
   expect(existsSync(join(home, "opened"))).toBeFalse();
@@ -450,7 +451,7 @@ test("interrupting a running command leaves the worktree and suppresses editor l
 
 test("a shell exit stops setup and commands cannot consume later instructions", async () => {
   config({ postCreateCommands: ["read input || touch eof", "exit 0", "touch never"] });
-  await terminal(["fix", "exited"], [[trust, enter]], 3);
+  await terminal(["fix", "exited"], [[trust, down.repeat(2) + enter]], 3);
   expect(existsSync(join(trees, "fix/exited/eof"))).toBeTrue();
   expect(existsSync(join(trees, "fix/exited/never"))).toBeFalse();
 });
@@ -508,7 +509,7 @@ test("invalid destination parents are caught before Git creates any files", () =
 
 test("declining trust, duplicate tickets or a prompt leaves no worktree", async () => {
   config({ postCreateCommands: ["touch pending"], openInEditor: false });
-  await terminal(["fix", "example"], [[trust, down.repeat(4) + enter]], 1);
+  await terminal(["fix", "example"], [[trust, down + enter]], 1);
   git("branch", "task/fix-ACME-42-other");
   await terminal(
     ["feature", "ACME-42", "example"],
@@ -521,12 +522,12 @@ test("declining trust, duplicate tickets or a prompt leaves no worktree", async 
 
 test("skip setup and selecting individual commands leave project trust unchanged", async () => {
   config({ postCreateCommands: ["touch first", "touch second"], openInEditor: false });
-  await terminal(["fix", "skip"], [[trust, down.repeat(3) + enter]]);
+  await terminal(["fix", "skip"], [[trust, enter]]);
   expect(existsSync(join(trees, "fix/skip/first"))).toBeFalse();
   await terminal(
     ["fix", "subset"],
     [
-      [trust, down.repeat(2) + enter],
+      [trust, "\x1b[A" + enter],
       ["Which commands should run?", " " + enter],
     ],
   );
@@ -539,4 +540,125 @@ test("skip setup and selecting individual commands leave project trust unchanged
   );
   run(["fix", "unapproved", "--no-setup", "--print-path", "-e", "auto"]);
   expect(read(join(home, "opened"))).toBe(join(trees, "fix/unapproved"));
+});
+
+test("changing the invoking branch during setup approval stops creation and trust", async () => {
+  config({ postCreateCommands: ["touch ran"], openInEditor: false });
+  const output = await terminal(
+    ["fix", "example", "--from-current"],
+    [
+      [
+        trust,
+        "\x1b[A".repeat(2) + enter,
+        () => {
+          git("switch", "-qc", "other");
+        },
+      ],
+    ],
+    1,
+  );
+  expect(output).toContain("changed after selection");
+  expect(git("branch", "--list", "fix/example")).toBe("");
+  expect(existsSync(join(home, ".config/worktree/trust"))).toBeFalse();
+});
+
+test("changing creation commands during approval stops before creating a branch", async () => {
+  config({ postCreateCommands: ["touch original"], openInEditor: false });
+  const output = await terminal(
+    ["fix", "example"],
+    [
+      [
+        trust,
+        "\x1b[A".repeat(2) + enter,
+        () => config({ postCreateCommands: ["touch replacement"] }),
+      ],
+    ],
+    1,
+  );
+  expect(output).toContain("commands changed after review");
+  expect(git("branch", "--list", "fix/example")).toBe("");
+  expect(existsSync(join(home, ".config/worktree/trust"))).toBeFalse();
+});
+
+test("guided collision recovery can edit, check out and reopen an existing branch", async () => {
+  git("branch", "feature/taken");
+  const input: Step[] = [["Branch title", "taken" + enter]];
+  const args = ["feature", "no-ticket"];
+  await terminal(args, [
+    ...input,
+    ["Edit branch details", enter],
+    ["What would you like to edit?", down.repeat(2) + enter],
+    ["Branch title", "\x15fresh" + enter],
+    ["Create this worktree?", enter],
+  ]);
+  expect(existsSync(join(trees, "feature/fresh/.git"))).toBeTrue();
+  const tip = git("rev-parse", "feature/taken");
+  await terminal(
+    [...args, "--no-open"],
+    [
+      ...input,
+      ["Check out the existing branch", down + enter],
+      ["Continue with this worktree?", enter],
+    ],
+  );
+  const directory = join(trees, "feature/taken");
+  expect(git("-C", directory, "rev-parse", "HEAD")).toBe(tip);
+  await terminal(args, [...input, ["Open existing worktree", down + enter]]);
+  expect(read(join(home, "opened"))).toBe(directory);
+  expect(git("branch", "--show-current")).toBe("main");
+});
+
+test("Escape revisits a prefilled title and Ctrl+C leaves the draft uncreated", async () => {
+  const text = await terminal(
+    ["feature", "no-ticket"],
+    [
+      ["Branch title", "Original" + enter],
+      ["Create this worktree?", "\x1b"],
+      ["feature/original", "\x03"],
+    ],
+    130,
+  );
+  expect(text).toContain("Worktree creation interrupted.");
+  expect(text).not.toContain("✗");
+  expect(existsSync(trees)).toBeFalse();
+});
+
+test("untrusted commands default to skip and a failed step defaults to stopping before retry", async () => {
+  config({ postCreateCommands: ["echo attempt >> log; false", "touch next"], openInEditor: false });
+  await terminal(["fix", "skip"], [[trust, enter]]);
+  expect(existsSync(join(trees, "fix/skip/log"))).toBeFalse();
+  const text = await terminal(
+    ["fix", "stop"],
+    [
+      [trust, down.repeat(2) + enter],
+      [recover, enter],
+    ],
+    3,
+  );
+  expect(text.indexOf("Retrying may repeat")).toBeGreaterThan(-1);
+  expect(text.indexOf("Retrying may repeat")).toBeLessThan(text.indexOf(recover));
+  expect(text).toContain("Setup incomplete");
+  expect(text).not.toContain("Completed in");
+  expect(read(join(trees, "fix/stop/log"))).toBe("attempt\n");
+  expect(existsSync(join(trees, "fix/stop/next"))).toBeFalse();
+});
+
+test("Escape from approval revisits creation review without saving trust or creating a checkout", async () => {
+  config({ postCreateCommands: ["touch ran"], openInEditor: false });
+  const output = await terminal(
+    ["feature", "no-ticket"],
+    [
+      ["Branch title", "example" + enter],
+      ["Create this worktree?", enter],
+      [trust, "\x1b[A" + enter],
+      ["Which commands should run?", "\x1b"],
+      [trust, "\x1b"],
+      ["Create this worktree?", down.repeat(2) + enter],
+    ],
+    1,
+  );
+  expect(output).toContain("Cancelled.");
+  expect(output).not.toContain("✗");
+  expect(existsSync(trees)).toBeFalse();
+  expect(existsSync(join(home, ".config/worktree/trust"))).toBeFalse();
 });

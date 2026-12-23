@@ -1,3 +1,4 @@
+import { leadingTicket } from "../config/tickets";
 import type { loadConfiguration } from "../config/resolve";
 import { ticketId, UsageError } from "../new/naming";
 
@@ -39,7 +40,7 @@ function identifier(text: string, settings: Values) {
   const label = [settings.noTicketLabel?.toLowerCase(), "no-ticket", "no-jira"].find(
     (s) => s && (lower === s || lower.startsWith(s + "-")),
   );
-  return label || text.match(/^[a-z][a-z0-9]*-\d+(?=-|$)/i)?.[0].toUpperCase() || "";
+  return leadingTicket(text) || label || "";
 }
 
 export function branchDetails(branch: string, settings: Values) {

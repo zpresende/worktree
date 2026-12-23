@@ -1,14 +1,15 @@
+import { Cancelled, Declined } from "../prompts/navigation";
+import { checkedIndex, checkIncomingPaths } from "../utils/safety";
 import { existsSync, readFileSync, lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfiguration } from "../config/resolve";
+import { loadConfiguration, localConfig } from "../config/resolve";
 import type { Preferences } from "../config/schema";
 import { interactive, Output, visible } from "../new/output";
 import { inspect, startingPoint, baseCommit } from "../new/repository";
-import { Cancelled } from "../prompts/setup";
 import { choose } from "../prompts/new";
 import { recorded } from "../add/review";
 import { registrations, type Tree } from "../remove/inspect";
-import { git, type Repository } from "../utils/git";
+import { checkoutStatus, git, type Repository } from "../utils/git";
 
 export type Options = {
   all?: boolean;
@@ -111,12 +112,9 @@ export function checkoutSafety(tree: Tree, main: string) {
     git(path, ["rev-parse", "HEAD"]) !== head
   )
     throw new Error("Branch or commit changed. Run sync again.");
-  const changes = git(path, [
-    "status",
-    "--porcelain",
-    "--untracked-files=no",
-    "--ignore-submodules=none",
-  ]);
+  checkedIndex(path);
+  localConfig(path);
+  const changes = checkoutStatus(path, "no");
   if (changes) throw new Error("Uncommitted changes. Commit or stash them first.\n" + changes);
 }
 
@@ -144,7 +142,6 @@ export function checkCollisions({
 }: Pick<Plan, "tree" | "commit" | "fastForward" | "strategy">) {
   const { path, head } = tree;
   const others = list(git(path, ["ls-files", "--others", "-z"]));
-  if (!others.length) return;
   const fold = git(path, ["config", "--bool", "--get", "core.ignorecase"], true) === "true";
   const normalize = (s: string) => (fold ? s.normalize().toLowerCase() : s);
   const incoming = list(
@@ -152,7 +149,6 @@ export function checkCollisions({
       "diff",
       "--no-renames",
       "--name-only",
-      "--diff-filter=ACMT",
       "-z",
       fastForward || strategy === "rebase" ? head : git(path, ["merge-base", head, commit]),
       commit,
@@ -175,7 +171,9 @@ export function checkCollisions({
       ),
     );
   }
-  const files = new Set(others.map(normalize));
+  checkIncomingPaths(path, incoming);
+  // ls-files represents an untracked nested checkout as "dir/".
+  const files = new Set(others.map((file) => normalize(file.replace(/\/$/, ""))));
   const dirs = new Set<string>();
   for (const file of files) {
     for (let i = file.indexOf("/"); i !== -1; i = file.indexOf("/", i + 1))
@@ -195,18 +193,7 @@ export function checkCollisions({
 
 type State = ReturnType<typeof inspect>;
 function baseFor(target: Target, state: State, opts: Options) {
-  const requested = opts.base ?? target.settings.baseBranch;
-  if (requested === "HEAD") throw new Error("Choose a named base branch with --base.");
-  const base = startingPoint(target.repo, state, requested, true);
-  if (!requested && !base.ref?.startsWith("refs/remotes/origin/")) {
-    return {
-      ...base,
-      ref: undefined,
-      name: "origin/HEAD",
-      remote: state.remotes.includes("origin") ? "origin" : undefined,
-    };
-  }
-  return base;
+  return startingPoint(target.repo, state, opts.base ?? target.settings.baseBranch, true, "origin");
 }
 
 function publication(path: string, head: string, commit: string, branch: string) {
@@ -389,7 +376,7 @@ export async function planSync(
         "Continue with rebase",
         "Cancel",
       ]);
-      if (action === "Cancel") throw new Error("Cancelled before updating branches.");
+      if (action === "Cancel") throw new Declined("Cancelled before updating branches.");
       if (action === "Merge instead") plan.strategy = "merge";
     }
   }

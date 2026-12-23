@@ -1,6 +1,6 @@
 import { styleText } from "node:util";
 import { spawn } from "node:child_process";
-import { Cancelled } from "../prompts/setup";
+import { Cancelled } from "../prompts/navigation";
 import { displayDirectory } from "../utils/display-path";
 
 export const interactive = !!(process.stdin.isTTY && process.stdout.isTTY);

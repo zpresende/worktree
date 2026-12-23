@@ -52,7 +52,12 @@ const down = "\x1b[B",
   enter = "\r",
   picker = "Which worktrees would you like to remove?",
   confirm = "Remove this worktree and its local branch?";
-async function terminal(args: string[], steps: [string, string, (() => void)?][], expected = 0) {
+async function terminal(
+  args: string[],
+  steps: [string, string, (() => void)?][],
+  expected = 0,
+  cols = 94,
+) {
   let output = "",
     offset = 0,
     step = 0;
@@ -61,7 +66,7 @@ async function terminal(args: string[], steps: [string, string, (() => void)?][]
     cwd: repo,
     env,
     terminal: {
-      cols: 94,
+      cols,
       rows: 42,
       data(term, bytes) {
         output += decoder.decode(bytes, { stream: true });
@@ -518,4 +523,23 @@ test("interrupting a batch stops subsequent removals and reports what remains", 
   expect(existsSync(first)).toBeFalse();
   expect(existsSync(second)).toBeTrue();
   expect(has("fix/second")).toBeTrue();
+});
+
+test("no-color picker shows focus at narrow widths and Escape returns to the selection", async () => {
+  env.NO_COLOR = "1";
+  const a = add("alpha"),
+    b = add("beta");
+  const text = await terminal(
+    [],
+    [
+      ["› ◻ alpha", down],
+      ["› ◻ beta", " " + enter],
+      ["Remove this worktree", "\x1b"],
+      ["1 selected", "\x03"],
+    ],
+    130,
+    36,
+  );
+  expect(text).toContain("Removal interrupted.");
+  expect(existsSync(a) && existsSync(b)).toBeTrue();
 });

@@ -332,7 +332,7 @@ test("post-sync approval applies only to identical lists and updated worktrees",
   commit(repo);
   expect(run(["-an"]).stdout).toContain("Command approval required");
   expect(existsSync(join(a, "ran"))).toBeFalse();
-  await terminal(["-a"], [[approval, down + enter]]);
+  await terminal(["-a"], [[approval, "\x1b[A" + enter]]);
   for (const path of [a, b]) {
     expect(readFileSync(join(path, "ran"), "utf8")).toBe("yes\n");
     expect(existsSync(join(path, "wrong"))).toBeFalse();
@@ -368,8 +368,8 @@ test("sync retry preserves shell state and does not repeat completed commands", 
   await terminal(
     ["a"],
     [
-      [approval, enter],
-      ["Retry failed command", enter],
+      [approval, down.repeat(2) + enter],
+      ["Retry failed command", down + enter],
     ],
   );
   expect(readFileSync(join(a, "log"), "utf8")).toBe("1\n2\n");
@@ -402,7 +402,7 @@ test("workspace changes install once and use the selected Node environment befor
   commit(repo, "packages/app/package.json", "{}");
   commit(repo, "pnpm-lock.yaml", "v2");
   config({ baseBranch: "main", postSyncCommands: ['echo "$VERSION custom" >> log'] });
-  await terminal(["a"], [[approval, enter]]);
+  await terminal(["a"], [[approval, down.repeat(2) + enter]]);
   expect(readFileSync(join(a, "log"), "utf8")).toBe("22 install --frozen-lockfile\n22 custom\n");
   run(["b", "--no-install", "--no-commands"]);
   expect(existsSync(join(b, "log"))).toBeFalse();
@@ -417,7 +417,10 @@ test("approved lockfile repair stages only the resolved file and continues a mer
   commit(a, "pnpm-lock.yaml", "topic");
   commit(b, "pnpm-lock.yaml", "topic");
   commit(repo, "pnpm-lock.yaml", "base");
-  await terminal(["-b", "main", "a", "--no-install"], [["Allow these commands to repair", enter]]);
+  await terminal(
+    ["-b", "main", "a", "--no-install"],
+    [["Allow these commands to repair", down.repeat(2) + enter]],
+  );
   expect(readFileSync(join(a, "pnpm-lock.yaml"), "utf8")).toBe("resolved\n");
   expect(git("-C", a, "status", "--porcelain")).toBe("");
   expect(run(["-b", "main", "b", "--no-resolve-lockfiles"], 3).stdout).toContain(
@@ -450,7 +453,7 @@ test("rebase resolves each lockfile conflict from the last replayed state", asyn
   commit(repo, "pnpm-lock.yaml", "base\n");
   await terminal(
     ["-rb", "main", "a", "--no-install", "--no-open"],
-    [["Allow these commands to repair", enter]],
+    [["Allow these commands to repair", down.repeat(2) + enter]],
   );
   expect(readFileSync(join(a, "pnpm-lock.yaml"), "utf8")).toBe("base\nrepaired\nrepaired\n");
   expect(git("-C", a, "branch", "--show-current")).toBe("a");
@@ -469,7 +472,7 @@ test("failed lockfile repair restores the exact conflict and leaves unrelated ed
     [
       [
         "Allow these commands to repair",
-        enter,
+        down.repeat(2) + enter,
         () => {
           original = readFileSync(file, "utf8");
         },
@@ -497,8 +500,8 @@ test("a stopped Node setup restores the rebase conflict before manual recovery",
   const result = await terminal(
     ["a", "-rb", "main", "--no-open"],
     [
-      ["Allow these commands to repair", enter],
-      ["Retry failed command", down + down + enter],
+      ["Allow these commands to repair", down.repeat(2) + enter],
+      ["Retry failed command", enter],
     ],
     3,
   );
@@ -528,7 +531,7 @@ test("interrupting regeneration restores all pending conflicts and keeps the mer
   git("-C", a, "commit", "-am", "topic");
   const result = await terminal(
     ["topic", "-b", "main", "--no-open"],
-    [["Allow these commands to repair", enter]],
+    [["Allow these commands to repair", down.repeat(2) + enter]],
     130,
   );
   expect(result).toContain("Sync interrupted.");
@@ -641,7 +644,7 @@ test("independent package roots regenerate together after one approval", async (
   git("-C", a, "commit", "-am", "branch");
   await terminal(
     ["a", "-b", "main", "--no-install", "--no-open"],
-    [["Allow these commands to repair", enter]],
+    [["Allow these commands to repair", down.repeat(2) + enter]],
   );
   for (const [name, file] of managers)
     expect(readFileSync(join(a, name, file), "utf8")).toContain("merged");
@@ -680,7 +683,7 @@ test("explicit installation override respects each checkout's config and skips c
     postSyncCommands: ["touch wrong"],
   });
   expect(run(["-n", "a", "--no-commands"]).stdout).not.toContain("npm ci");
-  await terminal(["a", "--install", "--no-commands"], [[approval, enter]]);
+  await terminal(["a", "--install", "--no-commands"], [[approval, down.repeat(2) + enter]]);
   expect(readFileSync(join(a, "installed"), "utf8")).toBe("ci\n");
   expect(existsSync(join(a, "wrong"))).toBeFalse();
 });
@@ -694,7 +697,7 @@ test("interrupting post-sync setup keeps the completed update and stops the batc
   await terminal(
     ["a", "b", "-v"],
     [
-      [approval, enter],
+      [approval, down.repeat(2) + enter],
       ["\nrunning-now", "\x03"],
     ],
     130,
@@ -702,4 +705,82 @@ test("interrupting post-sync setup keeps the completed update and stops the batc
   expect(head(a)).toBe(tip);
   expect(head(b)).toBe(before);
   expect(existsSync(join(a, "wrong"))).toBeFalse();
+});
+
+test("switching branches during approval prevents execution and saving trust", async () => {
+  const dir = add("topic");
+  commit(repo);
+  config({ baseBranch: "main", postSyncCommands: ["touch unapproved"] });
+  const output = await terminal(
+    ["topic"],
+    [
+      [
+        approval,
+        "\x1b[A" + enter,
+        () => {
+          git("-C", dir, "switch", "-qc", "other", "HEAD~1");
+        },
+      ],
+    ],
+    3,
+  );
+  expect(output).toContain("changed after selection");
+  expect(git("-C", dir, "branch", "--show-current")).toBe("other");
+  expect(existsSync(join(dir, "unapproved"))).toBeFalse();
+  expect(existsSync(join(home, ".config/worktree/trust"))).toBeFalse();
+});
+
+test("changing post-sync settings during approval invalidates the displayed commands", async () => {
+  const dir = add("topic");
+  commit(repo);
+  config({ baseBranch: "main", postSyncCommands: ["touch old"] });
+  const output = await terminal(
+    ["topic"],
+    [[approval, down.repeat(2) + enter, () => config({ postSyncCommands: ["touch replacement"] })]],
+    3,
+  );
+  expect(output).toContain("commands changed during review");
+  expect(existsSync(join(dir, "old"))).toBeFalse();
+  expect(existsSync(join(dir, "replacement"))).toBeFalse();
+});
+
+test("hidden current selection requires approval before any sync", async () => {
+  env.NO_COLOR = "1";
+  const dir = add("beta");
+  const original = head();
+  const latest = commit(dir);
+  const args = ["-i", "-b", "beta"];
+  const output = await terminal(
+    args,
+    [
+      [picker, "beta"],
+      ["hidden by search", enter],
+      ["Include worktrees hidden", enter],
+      [picker, "\x03"],
+    ],
+    130,
+  );
+  expect(output).toContain("Hidden: main");
+  expect(head()).toBe(original);
+  await terminal(args, [
+    [picker, "beta"],
+    ["hidden by search", enter],
+    ["Include worktrees hidden", down + enter],
+  ]);
+  expect(head()).toBe(latest);
+});
+
+test("identical commands default to skip across worktrees and can be allowed for one sync", async () => {
+  const a = add("a"),
+    b = add("b");
+  config({ baseBranch: "main", postSyncCommands: ["touch ran"] });
+  commit(repo);
+  const text = await terminal(["-a"], [[approval, enter]]);
+  expect(text).toContain("every worktree in this sync");
+  for (const path of [a, b]) expect(existsSync(join(path, "ran"))).toBeFalse();
+  commit(repo, "again");
+  await terminal(["-a"], [[approval, down.repeat(2) + enter]]);
+  for (const path of [a, b]) expect(existsSync(join(path, "ran"))).toBeTrue();
+  commit(repo, "third");
+  expect(run(["a"], 3).stderr).toContain("approval");
 });

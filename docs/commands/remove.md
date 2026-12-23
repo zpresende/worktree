@@ -73,7 +73,7 @@ Use the [branch naming rules](new.md#inputs-and-branch-names) for identifiers. F
 └  ↑/↓ to navigate · Space to select · Enter to continue
 ```
 
-Start with nothing selected. Preserve selections and the total count while filtering. Enter requires at least one selection and continues to review. Escape or Ctrl+C cancels. Omit a **Select all** row. Use `--all` for bulk cleanup.
+Start with nothing selected. Preserve selections and the total count while filtering. Mark focus with › and identify hidden selections. Escape from review returns to the picker when one was used. Enter requires at least one selection and continues to review. Escape or Ctrl+C cancels. Omit a **Select all** row. Use `--all` for bulk cleanup.
 
 ## 2. Safety checks
 
@@ -97,7 +97,7 @@ Compare canonical paths at directory boundaries. Protect the current checkout ev
 
 ### Working files
 
-Inspect staged and unstaged changes, deletions, untracked files, conflicts and ignored entries. Request untracked and ignored entries explicitly, even when local Git settings hide them. Group ignored directories without enumerating every file inside them. Display names only, never file contents.
+Inspect staged and unstaged changes, deletions, untracked files, conflicts and ignored entries. Request untracked and ignored entries explicitly, even when local Git settings hide them. Group ignored directories in the report. Check their contents for nested repositories without following symlinks. Display names only, never file contents.
 
 | Finding                                                                                  | Required decision                                                              |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -105,6 +105,8 @@ Inspect staged and unstaged changes, deletions, untracked files, conflicts and i
 | Staged, unstaged, deleted or untracked files                                             | Show the affected paths and require explicit permission to discard changes.    |
 | Ignored generated directories such as `node_modules/` and `dist/`                        | List them in the review. Include them in ordinary directory cleanup.           |
 | Potentially valuable ignored files such as `.env.local`, or entries of uncertain purpose | Highlight them separately. Require explicit permission before discarding them. |
+
+Require manual handling for any nested repository, including Git directories, worktree markers and bare repositories. Check again immediately before removal. This protection applies even with `--force --yes`.
 
 Only ignored `node_modules/` and `dist/` directories at the worktree root count as generated. Other ignored entries require individual review, even with `--force --yes`. Even `--keep-branch` removes files inside the worktree. It protects committed history only.
 

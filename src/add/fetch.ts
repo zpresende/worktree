@@ -1,7 +1,7 @@
+import { Cancelled, Declined } from "../prompts/navigation";
 import { type Output, visible } from "../new/output";
 import { choose } from "../prompts/new";
 import { remoteRepo } from "./review";
-import { Cancelled } from "../prompts/setup";
 
 export async function refresh(
   main: string,
@@ -56,7 +56,7 @@ export async function refresh(
         ...(cached ? ["Use cached branches"] : []),
         "Retry",
       ]);
-      if (action === "Cancel") throw new Error("Cancelled.");
+      if (action === "Cancel") throw new Declined();
       if (action !== "Retry") {
         out.warn("Using cached data. It may be stale.");
         return false;

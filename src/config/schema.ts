@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { labelProblem } from "./tickets";
 
 export const editors = {
   auto: "Auto-detect",
@@ -10,10 +11,28 @@ export const editors = {
 } as const;
 
 export const branchType = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/);
+const typeList = z
+  .array(branchType)
+  .min(1)
+  .refine((types) => new Set(types).size === types.length);
 export const baseBranch = z
   .string()
   .min(1)
-  .regex(/^(?!-)[^\s]+$/);
+  .regex(/^(?!-)[^\s]+$/)
+  .refine((name) => {
+    const ref = name.replace(/^refs\/(heads|remotes)\//, "");
+    if (ref === "HEAD" || ref.includes("\0")) return false;
+    // Check a literal ref so Git cannot expand checkout shorthand like @{-1}.
+    return (
+      !!ref &&
+      !ref.startsWith("-") &&
+      Bun.spawnSync(["git", "check-ref-format", "refs/heads/" + ref], {
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "ignore",
+      }).success
+    );
+  });
 const editor = z.enum(Object.keys(editors) as (keyof typeof editors)[]);
 const fallbackEditor = editor.exclude(["auto"]);
 const editorWindow = z.enum(["default", "existing", "new"]);
@@ -27,8 +46,8 @@ export const preferences = z.strictObject({
   fallbackEditor: fallbackEditor.optional(),
   openInEditor: z.boolean(),
   editorWindow,
-  branchTypes: z.array(branchType).min(1),
-  commitTypes: z.array(branchType).min(1),
+  branchTypes: typeList,
+  commitTypes: typeList,
   commitTypeMap: z.record(branchType, branchType),
   commitTicketPosition: ticketPosition,
   maxCommitSubjectLength: z.number().int().positive().nullable(),
@@ -39,23 +58,28 @@ export const preferences = z.strictObject({
   maxSlugLength: z.number().int().positive(),
 });
 export const globalConfig = preferences.partial();
-export const projectConfig = globalConfig.extend({
-  baseBranch: baseBranch.optional(),
-  worktreeDirectory: z
-    .string()
-    .trim()
-    .min(1)
-    .regex(/^\P{Cc}+$/u)
-    .optional(),
-  ticketPrefix: z
-    .string()
-    .trim()
-    .regex(/^[a-z][a-z0-9]*$/i)
-    .optional(),
-  noTicketLabel: z.string().trim().pipe(branchType).nullable().optional(),
-  postCreateCommands: commands,
-  postSyncCommands: commands,
-});
+export const projectConfig = globalConfig
+  .extend({
+    baseBranch: baseBranch.optional(),
+    worktreeDirectory: z
+      .string()
+      .regex(/^\P{Cc}+$/u)
+      .trim()
+      .min(1)
+      .optional(),
+    ticketPrefix: z
+      .string()
+      .trim()
+      .regex(/^[a-z][a-z0-9]*$/i)
+      .optional(),
+    noTicketLabel: z.string().trim().pipe(branchType).nullable().optional(),
+    postCreateCommands: commands,
+    postSyncCommands: commands,
+  })
+  .refine((settings) => !labelProblem(settings.noTicketLabel, settings.ticketPrefix), {
+    path: ["noTicketLabel"],
+    message: "Choose a label distinct from ticket IDs and ticketPrefix.",
+  });
 
 export type Preferences = z.infer<typeof preferences>;
 export type Settings = z.infer<typeof projectConfig>;
@@ -70,17 +94,20 @@ export const settingHelp: Record<keyof Settings, string> = {
   fallbackEditor: choices(fallbackEditor.options),
   openInEditor: "Use true or false.",
   editorWindow: choices(editorWindow.options),
-  branchTypes: 'Provide at least one branch type, for example ["feature", "fix"].',
-  commitTypes: 'Provide at least one commit type, for example ["feat", "fix"].',
+  branchTypes:
+    'Provide at least one branch type without duplicates, for example ["feature", "fix"].',
+  commitTypes: 'Provide at least one commit type without duplicates, for example ["feat", "fix"].',
   commitTypeMap: 'Map branch types to commit types, for example {"feature": "feat"}.',
   commitTicketPosition: choices(ticketPosition.options),
   maxCommitSubjectLength: "Use a positive whole number or null to disable the warning.",
   fetchBeforeCreate: "Use true or false.",
   maxSlugLength: "Use a positive whole number, such as 50.",
-  baseBranch: 'Enter a branch name such as "main" or "origin/main".',
+  baseBranch:
+    'Enter a branch name such as "main" or "origin/main". HEAD is only available with worktree new --base.',
   worktreeDirectory: 'Enter a directory path such as "../{repo}-worktrees".',
   ticketPrefix: 'Enter a prefix such as "ACME" or omit this setting.',
-  noTicketLabel: 'Use a label such as "NO-TICKET" or null for no label.',
+  noTicketLabel:
+    'Use a label such as "NO-TICKET" or null for no label. Avoid ticket IDs and the ticket prefix.',
   syncStrategy: choices(strategy.options),
   autoResolveLockfiles: "Use true or false.",
   installDependenciesOnSync: "Use true or false.",

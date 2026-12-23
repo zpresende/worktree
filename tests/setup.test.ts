@@ -328,7 +328,9 @@ test("shared setup can save both files without opening an editor or changing Git
 test("team setup warns about ignored configuration before confirmation", async () => {
   writeGlobal({ editor: "zed", openInEditor: false, branchTypes: ["fix"] });
   writeFileSync(join(repo, ".gitignore"), "/.worktree.json\n");
-  const output = await run([inherit, ...details(), [personal[0], down + enter], cancel]);
+  const output = await run([inherit, ...details(), [personal[0], down + enter], cancel], {
+    status: 1,
+  });
   expect(output.slice(0, output.indexOf(savePrompt))).toContain(
     "Git already ignores .worktree.json.",
   );
@@ -338,7 +340,9 @@ test("team setup warns about ignored configuration before confirmation", async (
 
 test("cancelling the combined review leaves the home directory and Git rules untouched", async () => {
   const before = read(exclude);
-  const output = await run([...allProjects(), personal, [bothPrompt, down.repeat(2) + enter]]);
+  const output = await run([...allProjects(), personal, [bothPrompt, down.repeat(2) + enter]], {
+    status: 1,
+  });
   expect(output).toContain("Cancelled. No changes made.");
   expect(existsSync(join(home, ".config"))).toBeFalse();
   expect(existsSync(local)).toBeFalse();
@@ -438,9 +442,12 @@ test("the detected base prefers origin HEAD, then develop, main and master", asy
   }
   git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/release");
   for (const name of ["release", "develop", "main", "master"]) {
-    const output = await run([inherit, [basePrompt, enter], [directoryPrompt, "\x1b"]], {
-      status: 130,
-    });
+    const output = await run(
+      [inherit, [basePrompt, enter], [directoryPrompt, "\x1b"], [basePrompt, "\x03"]],
+      {
+        status: 130,
+      },
+    );
     expect(output).toContain(`Use origin/${name} (detected base branch)`);
     git("update-ref", "-d", "refs/remotes/origin/" + name);
   }
@@ -496,6 +503,7 @@ test("branch search rejects a missing name and cancels without saving", async ()
       [basePrompt, down + enter],
       ["Select a base branch", "missing" + enter],
       ["Choose a branch from the list or change your search.", "\x1b"],
+      [basePrompt, "\x03"],
     ],
     { status: 130 },
   );
@@ -588,7 +596,7 @@ test("review keeps the full path for a project outside the home directory", asyn
   // The repository is named "sample repo", a sibling with the same prefix.
   env.HOME = join(home, "sample");
   mkdirSync(env.HOME);
-  const output = await run([...standaloneProject(), personal, cancel]);
+  const output = await run([...standaloneProject(), personal, cancel], { status: 1 });
   // Clack wraps long paths across rows of the review box on smaller terminals.
   expect(output.replaceAll(/ *│\r?\n│  /g, "")).toContain(local);
 });
@@ -686,7 +694,7 @@ test("shared setup replaces types, omits inherited preferences and warns for tra
 
 test("cancel and Escape leave both files and Git rules untouched", async () => {
   const before = read(exclude);
-  const output = await run([...standaloneProject(), personal, cancel]);
+  const output = await run([...standaloneProject(), personal, cancel], { status: 1 });
   expect(output).toContain("Review your configuration");
   expect(output).toContain("Cancelled. No changes made.");
   expect(existsSync(opened)).toBeFalse();
@@ -721,7 +729,7 @@ test("linked creation uses main checkout, skips duplicate rule and accepts zero 
 test("rejects dangling config symlinks", async () => {
   const missing = join(home, "missing");
   symlinkSync(missing, local);
-  expect(await run([], { status: 1 })).toContain("regular config");
+  expect(await run([], { status: 2 })).toContain("regular config");
   expect(existsSync(missing)).toBeFalse();
 });
 
@@ -822,6 +830,7 @@ test("project setup can cancel after accepting custom type suggestions", async (
       [typesPrompt, down.repeat(4) + " " + enter],
       [customTypesPrompt, right],
       ["hotfix, release, refactor", "\x1b"],
+      [typesPrompt, "\x03"],
     ],
     { status: 130 },
   );
@@ -1077,6 +1086,7 @@ test.skipIf(process.platform !== "darwin")(
     env.__CFBundleIdentifier = "com.apple.Terminal";
     const standalone = await run([inherit, ...details(), personal, [savePrompt, down + enter]], {
       noOpen: true,
+      status: 1,
     });
     expect(standalone).toMatch(/Preferred editor +Auto-detect \(Zed\)/);
     env.__CFBundleIdentifier = "com.microsoft.VSCode";
@@ -1097,4 +1107,62 @@ test("project setup can inherit the global fallback without duplicating it", asy
   if (output.includes(fallback[0])) expect(output).toContain("Use global preference (Zed)");
   expect(json(local)).not.toHaveProperty("editor");
   expect(json(local)).not.toHaveProperty("fallbackEditor");
+});
+
+test("setup validates the directory and ticketless label before saving", async () => {
+  writeGlobal({ editor: "zed", openInEditor: false, branchTypes: ["fix"] });
+  await run(
+    [
+      inherit,
+      [directoryPrompt, ".git/trees" + enter],
+      ["outside Git's metadata", "\x15~/trees" + enter],
+      ["Ticket prefix", "ACME" + enter],
+      [labelPrompt, "acme" + enter],
+      ["different from ticketPrefix", "\x15NONE" + enter],
+      personal,
+      save,
+    ],
+    { noOpen: true },
+  );
+  expect(json(local)).toMatchObject({
+    worktreeDirectory: "~/trees",
+    ticketPrefix: "ACME",
+    noTicketLabel: "NONE",
+  });
+  expect(existsSync(join(home, "trees"))).toBeFalse();
+});
+
+test("detached setup saves only a named branch and leaves the base unset if none exist", async () => {
+  writeGlobal({ editor: "zed", openInEditor: false, branchTypes: ["fix"] });
+  git("switch", "--detach", "-q");
+  await run([inherit, ["Select a base branch", enter], ...details(), personal, save], {
+    noOpen: true,
+  });
+  expect(json(local).baseBranch).toBe("main");
+  unlinkSync(local);
+  git("branch", "-D", "main");
+  const output = await run([inherit, ...details(), personal, save], { noOpen: true });
+  expect(output).toContain("No named branch is available");
+  expect(json(local)).not.toHaveProperty("baseBranch");
+});
+
+test("no-color setup shows checkbox focus and Escape edits the previous preference", async () => {
+  env.NO_COLOR = "1";
+  env.EDITOR = '"' + fakeEditor("zed") + '"';
+  const text = await run(
+    [
+      [editorPrompt, down + enter],
+      ["Automatically open new worktrees", down + enter],
+      ["› ◼ feature", down],
+      ["› ◼ fix", "\x1b"],
+      ["Automatically open new worktrees", enter],
+      [typesPrompt, enter],
+      [savePrompt, "\x1b"],
+      [typesPrompt, enter],
+      save,
+    ],
+    { global: true },
+  );
+  expect(text).toContain("Setup complete.");
+  expect(json(config).openInEditor).toBeFalse();
 });

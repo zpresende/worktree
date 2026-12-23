@@ -1,3 +1,4 @@
+import { leadingTicket } from "../config/tickets";
 import type { resolveConfiguration } from "../config/resolve";
 
 export type Values = ReturnType<typeof resolveConfiguration>["values"];
@@ -19,6 +20,16 @@ export function parseInputs(args: string[]) {
   )
     return { type, ticket: undefined, title: second };
   return { type, ticket: second, title: third };
+}
+
+export function targetTicket(input: string, prefix?: string) {
+  if (number.test(input.trim()) && !prefix)
+    throw new UsageError(
+      "No ticket prefix is configured. Supply a full ticket ID such as ACME-123 or an exact branch ref such as refs/heads/" +
+        input.trim() +
+        ".",
+    );
+  return ticketId(input, prefix);
 }
 
 export function ticketId(input: string, prefix?: string) {
@@ -72,5 +83,9 @@ export function branchName({ type, ticket, title }: Details, settings: Values) {
     slug = slug.slice(0, cut > 0 ? cut : limit);
   }
   const label = ticket || settings.noTicketLabel;
+  if (!ticket && label && leadingTicket(label + "-" + slug))
+    throw new UsageError(
+      "The ticketless label and title form a ticket ID. Change the title or noTicketLabel.",
+    );
   return { branch: `${type}/${label ? label + "-" : ""}${slug}`, shortened };
 }

@@ -3,7 +3,7 @@ import { closeSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } 
 import { join } from "node:path";
 import { loadConfiguration } from "../config/resolve";
 import { visible } from "../new/output";
-import { Cancelled } from "../prompts/setup";
+import { Cancelled } from "../prompts/navigation";
 import { git, type Repository } from "../utils/git";
 import { remaining, status, type Selection, type Snapshot } from "./index";
 import type { Options } from "./message";

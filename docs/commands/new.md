@@ -40,7 +40,7 @@ The type and title are required before creation. A terminal can collect missing 
 - Validate the type against the effective `branchTypes`. List the available choices on error. Never infer `feature`.
 - With two positional arguments, treat the second as a ticket if it is a number, full ID or ticketless keyword. Otherwise it is the title. To use a ticket-shaped title, write `worktree new chore no-ticket "ABC-42"`.
 - A full ID consists of a letter followed by letters or digits, a hyphen and a number. Uppercase the ID. A number alone needs a configured prefix. If missing, request a full ID or explain how to supply one in non-interactive mode.
-- Pressing Enter at the optional ticket prompt is equivalent to `no-ticket`. Both ticketless keywords use the configured `noTicketLabel`. With a missing or null label, omit the identifier and separator entirely.
+- Pressing Enter at the optional ticket prompt is equivalent to `no-ticket`. Both ticketless keywords use the configured `noTicketLabel`. Reject a label equal to the ticket prefix regardless of case, or one starting with a full ticket ID. Reject a label and slug combination that would look like a ticket ID. With a missing or null label, omit the identifier and separator entirely.
 
 ### Generating the name
 
@@ -64,7 +64,7 @@ Use `{type}/{ticket}-{slug}` when there is a ticket or label and `{type}/{slug}`
 
 Setup is optional. Resolve each setting in order from command-line overrides, project settings, global preferences and built-in defaults. Reuse [configuration resolution](../../src/config/resolve.ts) and [validation](../../src/config/schema.ts). Overrides and edits apply only to this invocation.
 
-- Use the current checkout's `.worktree.json`. From a linked worktree, fall back to a personal configuration in the main checkout when appropriate, following `worktree config`. Never borrow another branch's tracked configuration.
+- Use the current checkout's `.worktree.json`. From a linked worktree, fall back to a personal configuration in the main checkout when appropriate, following `worktree config`. Never borrow another branch's tracked configuration. Stop if the current checkout's tracked file is missing.
 - Support either file alone, both files or neither. When both are absent, show a short `worktree setup` hint and continue. Never launch setup or create a configuration file implicitly.
 - Use `feature`, `fix`, `chore` and `maintenance` as the built-in type list. A configured list replaces the inherited list. The default slug limit is 50. There is no built-in ticket prefix or ticketless label.
 - Default to a detected base, directory `../{repo}-worktrees`, automatic editor selection, automatic opening and the editor's default window behavior.
@@ -87,11 +87,11 @@ Run from the main checkout, a linked worktree or any subdirectory of either. Rej
 
 For automatic selection, try the target of `origin/HEAD`, then `origin/develop`, `origin/main`, `origin/master`, then the main checkout's current branch or detached commit. A repository without a remote can use a local base. An explicit `upstream/main` fetches `upstream`. A local `main` uses its local tip even if it tracks a remote.
 
-`--fetch` and `--no-fetch` override `fetchBeforeCreate` for eligible remotes. Never fetch for a local base. With fetching disabled, use cached refs and indicate when the remote base may be stale. On fetch failure, stop. Suggest `--no-fetch` only if a usable cached ref exists. If a selected base is missing or ambiguous, explain the problem and show alternatives. Never silently substitute another branch.
+`--fetch` and `--no-fetch` override `fetchBeforeCreate` for eligible remotes. Never fetch for a local base. With fetching disabled, use cached refs and indicate when the remote base may be stale. When fetching a remote base, require the exact remote-tracking ref and commit in the fetch report, including up-to-date refs. A deleted branch can still appear in the cache. On fetch failure, stop. Suggest `--no-fetch` only if a usable cached ref exists. If a selected base is missing or ambiguous, explain the problem and show alternatives. Never silently substitute another branch.
 
 ### Resolve the destination and create
 
-Expand `{repo}` using the main checkout's directory name. Resolve relative paths against the main checkout, then append the full branch name, including its type directory. For a main checkout at `/projects/shop`, the default destination for `feature/ACME-1234-add-search` is `/projects/shop-worktrees/feature/ACME-1234-add-search`, regardless of the invoking subdirectory.
+Expand a leading `~/` against the user's home directory. Reject symlinked parents and paths inside `.git`. Expand `{repo}` using the main checkout's directory name. Resolve relative paths against the main checkout, then append the full branch name, including its type directory. For a main checkout at `/projects/shop`, the default destination for `feature/ACME-1234-add-search` is `/projects/shop-worktrees/feature/ACME-1234-add-search`, regardless of the invoking subdirectory.
 
 Validate the destination and complete the checks in section 3 before creation. The Git operation is equivalent to the following example.
 
@@ -102,7 +102,11 @@ git worktree add --no-track -b feature/ACME-1234-add-search \
 
 Pass paths and refs as separate arguments. Never switch, pull, stash, reset or discard changes in the original checkout. Never push the branch or set it to track the base. Changes to shared Git refs during a fetch are expected. Uncommitted changes stay in their original checkout.
 
+Check the final registration, branch and pinned commit before setup or editor launch. If a hook changes the checkout, stop. If Git left a branch or registration behind, preserve it, return `3` and explain what remains. Only suggest changing directories when the expected checkout exists.
+
 ## 3. Conflicts
+
+In guided creation, check for collisions before asking the user to create the worktree. Preserve the draft and offer **Edit branch details** or **Cancel**. For an existing local branch, offer to check out its current tip through `add`. If already checked out, offer to open the verified worktree unless `--no-open` was supplied. Keep all normal setup and PR approvals. Escape returns to the previous question.
 
 Check the requested branch and destination in this order. Ignore unrelated stale registrations. Use Git's worktree registrations and the available local and remote-tracking refs. Repeat relevant checks after a fetch or review edit. If Git detects a race during creation, report the actual state and preserve existing data.
 
@@ -124,12 +128,12 @@ Compare whole ticket IDs. `ACME-123` does not match `ACME-1234`. Combine local a
 
 Read the ordered `postCreateCommands` array from the resolved project configuration. Show the exact commands before requesting trust. Complete approval **before creating a branch or worktree**. Run only the list the user reviewed.
 
-| Situation                                                              | Decision                                                                                                                   |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Empty list or `--no-setup`                                             | Skip the trust prompt and execution.                                                                                       |
-| Unchanged commands explicitly selected during personal setup           | Proceed without asking again.                                                                                              |
-| Shared commands on first use or changed commands                       | Offer **Run once**, **Always trust these commands for this project**, **Choose commands…**, **Skip setup** and **Cancel**. |
-| Remembered approval for the same repository and identical ordered list | Proceed.                                                                                                                   |
+| Situation                                                              | Decision                                                                                                                                                    |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Empty list or `--no-setup`                                             | Skip the trust prompt and execution.                                                                                                                        |
+| Unchanged commands explicitly selected during personal setup           | Proceed without asking again.                                                                                                                               |
+| Shared commands on first use or changed commands                       | Default to **Skip commands**. Offer **Run once**, **Always trust these commands for this project**, **Choose commands…**, **Skip commands** and **Cancel**. |
+| Remembered approval for the same repository and identical ordered list | Proceed.                                                                                                                                                    |
 
 Store approval fingerprints locally in `~/.config/worktree/trust/`, outside the shared configuration. Scope it to the repository and ordered list. Changes to command content, membership or order require fresh approval. A personal file alone is insufficient proof of prior approval. Approval covers the command text only. Package scripts and other code invoked by those commands can change independently.
 
@@ -146,7 +150,7 @@ For a configured `nvm use`, initialize NVM in that session and use the new check
 | **Stop setup**           | Mark remaining steps skipped and keep the worktree.                             |
 | Ctrl+C                   | Interrupt the running command, skip remaining steps and suppress editor launch. |
 
-After a failure, wait for a decision before starting another command. Preserve the branch and worktree even if setup stops. Open the editor as configured after an incomplete interactive setup. Print the path and recovery guidance. Retrying a command can repeat side effects from a partially completed attempt.
+Default to **Stop setup** and explain the risk of repeating changes before offering a retry. Wait for a decision before starting another command. Preserve the branch and worktree even if setup stops. Open the editor as configured after an incomplete interactive setup. Print the path and recovery guidance. Retrying a command can repeat side effects from a partially completed attempt.
 
 ## 5. Editor integration and options
 
@@ -280,7 +284,7 @@ worktree_path=$(worktree new feature 1234 "Add search" --no-open --print-path) &
 | `0`       | Successful creation or valid dry run. An editor warning alone does not change success. |
 | `1`       | Creation failed, including blocking Git conflicts.                                     |
 | `2`       | Invalid arguments or configuration.                                                    |
-| `3`       | Worktree created with incomplete setup.                                                |
+| `3`       | Branch or checkout left by partial creation, or incomplete setup.                      |
 | `130`     | Interrupted with Ctrl+C.                                                               |
 
 Intentionally omitting commands before they start is a successful skip. Skipping a failed command or stopping after failure leaves setup incomplete. A successful retry clears that failure.
@@ -289,7 +293,7 @@ Intentionally omitting commands before they start is a successful skip. Skipping
 
 | Case                                               | Behavior                                                                                                                           |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Explicit **Cancel** before creation                | Return `1` with a cancellation message and no path on stdout. Reserve `130` for Ctrl+C.                                            |
+| Explicit **Cancel** before creation                | Return `1` with a cancellation message and no path on stdout. Return `130` for Ctrl+C or Escape at the first prompt.               |
 | `--print-path` and `--dry-run` together            | Print only the planned path. The directory is never created during a preview.                                                      |
 | Invalid entries in a configuration file            | Stop creation with `2` and identify the file and key. Keep the tolerant behavior of `worktree config` for inspection.              |
 | No record of a personal setup approval from v0.2.0 | Ask once before running those commands and offer to remember the decision.                                                         |

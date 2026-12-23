@@ -1,12 +1,13 @@
+import { InvalidConfig } from "../config/files";
+import { reportFailure, diagnostic } from "../utils/cli";
 import type { Command } from "commander";
 import { basename } from "node:path";
-import { InvalidConfig } from "../config/files";
 import { baseBranch } from "../config/schema";
 import { loadConfiguration, resolveConfiguration } from "../config/resolve";
 import { UsageError } from "../new/naming";
 import { interactive, Output, visible } from "../new/output";
 import { pickPaths } from "../prompts/remove";
-import { Cancelled } from "../prompts/setup";
+import { Cancelled } from "../prompts/navigation";
 import { match } from "../prompts/targets";
 import { registrations, type Tree } from "../remove/inspect";
 import { Approvals, StopSync } from "../sync/commands";
@@ -30,7 +31,10 @@ export function registerSync(program: Command) {
     .description("Update worktrees from their base branches")
     .argument("[targets...]", "Branch names, full local refs, ticket numbers or ticket IDs")
     .optionsGroup("Selection options:")
-    .option("-a, --all", "Sync linked worktrees except PR reviews")
+    .option(
+      "-a, --all",
+      "Sync all linked worktrees in this repository, including those outside the configured directory, except PR reviews",
+    )
     .option("-i, --interactive", "Select worktrees interactively")
     .optionsGroup("Synchronization options:")
     .option("-b, --base <branch>", "Override the base branch")
@@ -50,8 +54,6 @@ export function registerSync(program: Command) {
     .optionsGroup("Output options:")
     .option("-n, --dry-run", "Preview synchronization using local information")
     .option("-v, --verbose", "Show absolute paths and detailed output")
-    .showHelpAfterError("Run worktree sync --help for usage.")
-    .exitOverride((e) => process.exit(e.exitCode === 0 ? 0 : 2))
     .addHelpText(
       "after",
       "\nExamples:\n  worktree sync\n  worktree sync 1234 5678 --rebase\n  worktree sync -i\n  worktree sync --all --dry-run",
@@ -82,23 +84,19 @@ export function registerSync(program: Command) {
         throw new UsageError("Supply a valid branch name with --base.");
       if (targets.some((t) => !t.trim())) throw new UsageError("Supply a nonempty target.");
       await sync(targets, opts, out, updated);
-    } catch (e) {
-      const interrupted = e instanceof Cancelled;
-      out.warn(interrupted ? "Sync interrupted." : message(e));
-      if (updated.size)
-        out.warn("Updated or in progress: " + [...updated].join(", ") + ". Check git status.");
-      process.exitCode = interrupted
-        ? 130
-        : updated.size
-          ? 3
-          : e instanceof UsageError || e instanceof InvalidConfig
-            ? 2
-            : 1;
+    } catch (error) {
+      reportFailure(cmd.name(), error, {
+        partial: updated.size > 0,
+        recovery: updated.size
+          ? "Updated or in progress: " + [...updated].join(", ") + ". Check git status."
+          : undefined,
+      });
     }
   });
 }
 
 async function select(repo: Repository, inputs: string[], opts: Options) {
+  const { values } = resolveConfiguration(repo, true);
   const trees = registrations(repo.main);
   if (opts.all) return trees.filter((t) => t.path !== repo.main);
   if (!inputs.length && !opts.interactive) {
@@ -106,7 +104,6 @@ async function select(repo: Repository, inputs: string[], opts: Options) {
     if (!current) throw new Error("Cannot identify the current worktree.");
     return [current];
   }
-  const { values } = resolveConfiguration(repo, true);
   const selected = new Set<Tree>();
   for (const input of inputs.length ? inputs : [""]) {
     const choices = input ? await match(trees, input, values) : undefined;
@@ -146,6 +143,7 @@ async function select(repo: Repository, inputs: string[], opts: Options) {
       options,
       "Which worktrees would you like to sync?",
       eligible.filter((o) => o.value === repo.root).map((o) => o.value),
+      opts.dryRun ? "preview" : "sync",
     );
     for (const tree of pool)
       if (paths.includes(tree.path) && eligible.some((o) => o.value === tree.path))
@@ -179,13 +177,16 @@ async function sync(inputs: string[], opts: Options, out: Output, updated: Set<s
       return;
     }
     counts.skipped++;
-    out.warn("Skipped " + (tree.branch ?? visible(tree.path)) + " · " + message(e));
+    const reason = "Skipped " + (tree.branch ?? visible(tree.path)) + " · " + message(e);
+    if (trees.length === 1) console.error(diagnostic(reason));
+    else out.warn(reason);
   };
   const targets: Target[] = [];
   for (const tree of trees) {
     try {
       safety(tree, repo.main);
     } catch (e) {
+      if (e instanceof InvalidConfig) throw e;
       skip(tree, e);
       continue;
     }
@@ -210,6 +211,7 @@ async function sync(inputs: string[], opts: Options, out: Output, updated: Set<s
       try {
         preview(plan, opts, out);
       } catch (e) {
+        if (e instanceof InvalidConfig) throw e;
         skip(tree, e);
       }
       continue;
@@ -241,7 +243,7 @@ async function sync(inputs: string[], opts: Options, out: Output, updated: Set<s
       }
       if (e instanceof Cancelled || e instanceof StopSync) throw e;
       counts.failed++;
-      out.warn(tree.branch + " · " + message(e));
+      console.error(diagnostic(tree.branch + " · " + message(e)));
     }
   }
   if (opts.dryRun) out.line("└  Preview based on local and cached remote references.");

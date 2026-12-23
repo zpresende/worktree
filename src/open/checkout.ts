@@ -86,10 +86,26 @@ export function check(repo: Repository, tree: Tree, records?: ReturnType<typeof 
 }
 export type Target = ReturnType<typeof check>;
 
-export function recheck(repo: Repository, target: Target) {
+// Pin the actual checkout, including the Git directory, marker and revision,
+// before handing control to an approval prompt or a project command.
+export function captureCheckout(
+  repo: Repository,
+  path: string,
+  branch: string | undefined,
+  commit: string,
+) {
+  const tree = registrations(repo.main).find((t) => t.path === path);
+  if (!tree || tree.branch !== branch || tree.head !== commit || tree.locked !== undefined)
+    throw new Error(
+      "Unexpected checkout, branch or revision. Inspect git worktree list and git status.",
+    );
+  return check(repo, tree);
+}
+
+export function recheck(repo: Repository, target: Target, recovery = "Run worktree open again.") {
   const live = registrations(repo.root).find((t) => t.path === target.tree.path);
-  if (!live || check(repo, live).stamp !== target.stamp)
-    throw new Error("The worktree changed after selection. Run worktree open again.");
+  if (!live || live.locked !== target.tree.locked || check(repo, live).stamp !== target.stamp)
+    throw new Error("The worktree changed after selection. " + recovery);
 }
 
 export function state(repo: Repository, target: Target) {
@@ -111,10 +127,6 @@ export async function changes(target: Target) {
       "git",
       "--no-optional-locks",
       ...previewFilters(target.tree.path).args,
-      "-c",
-      "core.hooksPath=/dev/null",
-      "-c",
-      "core.fsmonitor=false",
       "status",
       "--porcelain",
       "-z",

@@ -1,3 +1,4 @@
+import { checkedIndex } from "../utils/safety";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { inspect, startingPoint } from "../new/repository";
@@ -50,6 +51,7 @@ export function inspectCommit(repo: Repository, base: string | undefined, opts: 
   if (existsSync(join(dir, "BISECT_LOG"))) throw new Error("Finish the bisect before committing.");
   if (existsSync(join(dir, "sequencer")))
     throw new Error("Git operation in progress. Check git status.");
+  checkedIndex(root);
   if (git(root, ["ls-files", "-u", "-z"]))
     throw new Error("Resolve all conflicts before committing.");
   const ref = git(root, ["symbolic-ref", "-q", "HEAD"], true);
@@ -58,7 +60,7 @@ export function inspectCommit(repo: Repository, base: string | undefined, opts: 
   const branch = ref.slice(11);
   const tip = head(root);
   const state = inspect(repo);
-  const point = startingPoint(repo, state, base, false);
+  const point = startingPoint(repo, state, base, false, "origin");
   // Automatic detection stops at origin. A local checkout alone is not evidence of a base.
   const remoteName = (point.ref ?? base ?? "").replace(/^refs\/remotes\//, "");
   const remote = state.remoteOf(remoteName) ?? remoteName.split("/")[0]!;

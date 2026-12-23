@@ -1,3 +1,4 @@
+import { reportFailure } from "../utils/cli";
 import { execute } from "../commit/execute";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -5,12 +6,10 @@ import type { Command } from "commander";
 import { Snapshot } from "../commit/index";
 import type { Options } from "../commit/message";
 import { inspectCommit } from "../commit/safety";
-import { InvalidConfig } from "../config/files";
-import { loadConfiguration } from "../config/resolve";
+import { loadConfiguration, warnCommitMappings } from "../config/resolve";
 import { UsageError } from "../new/naming";
 import { interactive, visible } from "../new/output";
 import { permission, planCommit } from "../prompts/commit";
-import { Cancelled } from "../prompts/setup";
 import { findRepository, git } from "../utils/git";
 
 export function registerCommit(program: Command) {
@@ -39,8 +38,6 @@ export function registerCommit(program: Command) {
     .optionsGroup("Output:")
     .option("-n, --dry-run", "Preview the message and selection without committing")
     .option("-v, --verbose", "Show absolute paths and the proposed diff")
-    .showHelpAfterError("Run worktree commit --help for usage.")
-    .exitOverride((e) => process.exit(e.exitCode === 0 ? 0 : 2))
     .addHelpText(
       "after",
       '\nExamples:\n  worktree commit "Add search"\n  worktree commit fix "Handle empty results"\n  worktree commit -a "Add search"\n  worktree commit -i\n  worktree commit --amend --no-edit',
@@ -71,21 +68,8 @@ export function registerCommit(program: Command) {
       if (opts.allowBaseCommit && opts.amend)
         throw new UsageError("Cannot combine --allow-base-commit and --amend.");
       await commit(cmd.args, opts);
-    } catch (e) {
-      console.error(
-        "✖  " +
-          (e instanceof Cancelled
-            ? "Commit interrupted."
-            : e instanceof Error
-              ? e.message
-              : String(e)),
-      );
-      process.exitCode =
-        e instanceof Cancelled
-          ? 130
-          : e instanceof UsageError || e instanceof InvalidConfig
-            ? 2
-            : process.exitCode || 1;
+    } catch (error) {
+      reportFailure(cmd.name(), error, { partial: process.exitCode === 3 });
     }
   });
 }
@@ -94,9 +78,10 @@ async function commit(args: string[], opts: Options) {
   process.env.GIT_NO_LAZY_FETCH = "1";
   process.env.GIT_OPTIONAL_LOCKS = "0";
   const repo = findRepository();
-  if (!repo) throw new Error("Run worktree commit inside a Git working tree.");
+  if (!repo) throw new Error("Run worktree commit inside a Git repository.");
   const { root } = repo;
   const { settings } = loadConfiguration(repo, true);
+  warnCommitMappings(settings);
   const state = inspectCommit(repo, settings.baseBranch, opts);
   const { branch, tip, protectedBranch, publication } = state;
   const previous = opts.amend

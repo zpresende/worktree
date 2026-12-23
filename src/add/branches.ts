@@ -1,9 +1,10 @@
+import { matchesIdentifier } from "../config/tickets";
 import * as p from "@clack/prompts";
 import { git, type Repository } from "../utils/git";
-import { ticketId, UsageError, type Values } from "../new/naming";
+import { targetTicket, UsageError, type Values } from "../new/naming";
 import { visible, type Output } from "../new/output";
 import { choose } from "../prompts/new";
-import { answer } from "../prompts/setup";
+import { answer, Declined } from "../prompts/navigation";
 import { registrations } from "../remove/inspect";
 import { refresh } from "./fetch";
 
@@ -81,9 +82,10 @@ export async function selectBranch(
             /^[a-z][a-z0-9]*-\d+$/i.test(v ?? "") ? undefined : "Enter a full ticket ID.",
         }),
       );
-    ticket = ticketId(input, values.ticketPrefix);
+    ticket = targetTicket(input, values.ticketPrefix);
   }
-  if (input && /^no-(ticket|jira)$/i.test(input)) {
+  const ticketless = !!input && /^no-(ticket|jira)$/i.test(input);
+  if (ticketless) {
     if (!values.noTicketLabel) {
       if (!ask)
         throw new UsageError("No ticketless label is configured. Supply an exact branch name.");
@@ -139,6 +141,7 @@ export async function selectBranch(
       state,
       selected,
       guided: false,
+      repick: undefined,
       sources,
       missing: gone(state.refs.get(selected.upstream)),
     };
@@ -153,16 +156,9 @@ export async function selectBranch(
   const candidates = new Set<Branch>();
   for (const b of all) {
     if (gone(b) || (opts.remote && b.remote !== opts.remote)) continue;
-    const label = b.name.split("/")[1]?.toUpperCase();
     if (input) {
       if (ticket) {
-        if (!(
-          b.name === input ||
-          b.name.toUpperCase() === ticket ||
-          label === ticket ||
-          label?.startsWith(ticket + "-")
-        ))
-          continue;
+        if (!matchesIdentifier(b.name, input, ticket, ticketless)) continue;
       } else if (
         full
           ? b.ref !== input
@@ -188,64 +184,72 @@ export async function selectBranch(
         (input ? " for " + visible(input) : "") +
         ". Use worktree new <type> … to create one.",
     );
-  let selected = items[0]!;
   const guided = !input || items.length > 1;
-  if (guided) {
-    if (!ask)
-      throw new Error(
-        "Multiple branches match. Specify a full ref:\n" + items.map((b) => b.ref).join("\n"),
-      );
-    if (items.every(occupied))
-      throw new Error(
-        "Already checked out. Open by branch name:\n" +
-          items.map((b) => b.name + "  " + visible(out.directory(occupied(b)!.path))).join("\n"),
-      );
-    const ref = answer(
-      await p.autocomplete({
-        message: "Which branch would you like to check out?",
-        maxItems: 10,
-        initialValue: input
-          ? items.find((b) => b.remote === "origin" && !occupied(b))?.ref
-          : undefined,
-        options: items.map((b) => {
-          const tree = occupied(b);
-          const detail = tree
-            ? tree.path === repo.root
-              ? "Current checkout"
-              : visible(out.directory(tree.path))
-            : b.remote
-              ? "Remote · " + b.remote
-              : "Local" +
-                (b.upstream ? " · tracks " + b.upstream.replace(/^refs\/remotes\//, "") : "");
-          return { value: b.ref, label: b.name + "  " + detail, disabled: !!tree };
+  async function pick(previous?: string) {
+    let selected = items[0]!;
+    if (guided) {
+      if (!ask)
+        throw new Error(
+          "Multiple branches match. Specify a full ref:\n" + items.map((b) => b.ref).join("\n"),
+        );
+      if (items.every(occupied))
+        throw new Error(
+          "Already checked out. Open by branch name:\n" +
+            items.map((b) => b.name + "  " + visible(out.directory(occupied(b)!.path))).join("\n"),
+        );
+      const ref = answer(
+        await p.autocomplete({
+          message: "Which branch would you like to check out?",
+          maxItems: 10,
+          initialValue:
+            previous ??
+            (input ? items.find((b) => b.remote === "origin" && !occupied(b))?.ref : undefined),
+          options: items.map((b) => {
+            const tree = occupied(b);
+            const detail = tree
+              ? tree.path === repo.root
+                ? "Current checkout"
+                : visible(out.directory(tree.path))
+              : b.remote
+                ? "Remote · " + b.remote
+                : "Local" +
+                  (b.upstream ? " · tracks " + b.upstream.replace(/^refs\/remotes\//, "") : "");
+            return { value: b.ref, label: b.name + "  " + detail, disabled: !!tree };
+          }),
+          filter: (query, option) => {
+            const label = (option.label ?? "").toLowerCase();
+            let index = -1;
+            return [...query.toLowerCase()].every(
+              (c) => (index = label.indexOf(c, index + 1)) >= 0,
+            );
+          },
+          validate: (v) => (v ? undefined : "Choose an available branch."),
         }),
-        filter: (query, option) => {
-          const label = (option.label ?? "").toLowerCase();
-          let index = -1;
-          return [...query.toLowerCase()].every((c) => (index = label.indexOf(c, index + 1)) >= 0);
-        },
-        validate: (v) => (v ? undefined : "Choose an available branch."),
-      }),
-    );
-    selected = state.refs.get(ref)!;
-    if (!selected || occupied(selected)) throw new Error("Select an available branch.");
+      );
+      selected = state.refs.get(ref)!;
+      if (!selected || occupied(selected)) throw new Error("Select an available branch.");
+    }
+    const conflict = selected.remote && state.refs.get("refs/heads/" + selected.name);
+    if (conflict) {
+      out.warn(
+        "Local branch " +
+          conflict.name +
+          " does not track " +
+          selected.ref +
+          ". Its tracking settings will be preserved.",
+      );
+      if (
+        !ask ||
+        opts.dryRun ||
+        (await choose("Use the existing local branch?", ["Cancel", "Use local branch"])) ===
+          "Cancel"
+      ) {
+        if (ask && !opts.dryRun) throw new Declined();
+        throw new Error("Local branch conflicts with the requested remote.");
+      }
+      selected = conflict;
+    }
+    return { selected, missing: gone(state.refs.get(selected.upstream)) };
   }
-  const conflict = selected.remote && state.refs.get("refs/heads/" + selected.name);
-  if (conflict) {
-    out.warn(
-      "Local branch " +
-        conflict.name +
-        " does not track " +
-        selected.ref +
-        ". Its tracking settings will be preserved.",
-    );
-    if (
-      !ask ||
-      opts.dryRun ||
-      (await choose("Use the existing local branch?", ["Cancel", "Use local branch"])) === "Cancel"
-    )
-      throw new Error("Local branch conflicts with the requested remote.");
-    selected = conflict;
-  }
-  return { state, selected, guided, sources, missing: gone(state.refs.get(selected.upstream)) };
+  return { state, ...(await pick()), guided, sources, repick: guided ? pick : undefined };
 }

@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { styleText } from "node:util";
 import { choose } from "../prompts/new";
-import { Cancelled } from "../prompts/setup";
+import { Cancelled } from "../prompts/navigation";
 import { Output, visible } from "./output";
 
 // stdin carries just the next approved step. Redirect it during eval so a
@@ -29,7 +29,12 @@ done
   const stream = child.stdout.setEncoding("utf8")[Symbol.asyncIterator]();
   let interrupted = false;
   function interrupt() {
+    if (interrupted) return;
     interrupted = true;
+    // A descendant can retain a copy of the output pipe after the shell exits.
+    // End the pending read immediately instead of waiting for that process.
+    child.stdout.destroy(new Cancelled());
+    child.stderr.destroy();
     if (child.pid) {
       try {
         process.kill(-child.pid, "SIGKILL");
@@ -88,7 +93,7 @@ done
         editorEnv.NVM_INC = nvmInc;
       }
       if (code === "130") throw new Cancelled();
-      return { success: code === "0", output };
+      return { success: code === "0", output, code };
     }
   }
   return {
@@ -132,7 +137,11 @@ export async function runCommands(
         );
         if (result.success) break;
         if (!out.verbose && result.output) console.error(result.output.trimEnd());
-        console.error("Command failed: " + visible(cmd));
+        console.error(
+          out.pathOnly
+            ? "Command failed: " + visible(command === useNode ? cmd : command)
+            : "Command exited with status " + result.code + ".",
+        );
         const stop = sync ? "Stop remaining commands" : "Stop setup";
         let decision = stop;
         if (ask) {
@@ -157,15 +166,15 @@ export async function runCommands(
             if (decision === "Continue with the current version" && sync) break;
             if (decision === "Continue with the current version") decision = "Skip failed command";
           } else {
-            decision = await choose("How would you like to continue?", [
-              "Retry failed command",
-              "Skip failed command",
+            out.warn("Retrying may repeat partial changes from this command.");
+            decision = await choose(
+              "How would you like to continue?",
+              ["Retry failed command", "Skip failed command", stop],
               stop,
-            ]);
+            );
           }
         }
         if (decision === "Retry failed command") {
-          out.warn("Retrying may repeat partial changes from this command.");
           continue;
         }
         complete = false;

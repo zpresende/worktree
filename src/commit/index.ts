@@ -18,9 +18,8 @@ import { visible } from "../new/output";
 export type Change = { path: string; from?: string; staged: string; working: string };
 export type Selection = { paths: Set<string>; expand: boolean };
 
-export function status(root: string, overrides: string[] = []) {
+export function status(root: string) {
   const records = git(root, [
-    ...overrides,
     "-c",
     "core.fsmonitor=false",
     "-c",
@@ -95,7 +94,7 @@ export class Snapshot {
     this.index = path("index");
     this.original = bytes(this.index);
     this.timestamp = this.original.length ? Math.floor(statSync(this.index).mtimeMs / 1000) : 1;
-    this.files = status(root, this.overrides);
+    this.files = status(root);
     const objects = path("objects");
     this.dir = mkdtempSync(join(tmpdir(), "worktree-commit-"));
     this.temporary = join(this.dir, "index");
@@ -159,7 +158,7 @@ export class Snapshot {
   assertCurrent() {
     if (
       !this.original.equals(bytes(this.index)) ||
-      JSON.stringify(status(this.root, this.overrides)) !== JSON.stringify(this.files)
+      JSON.stringify(status(this.root)) !== JSON.stringify(this.files)
     )
       throw new Error("Changes since review. Check git status and review again.");
   }

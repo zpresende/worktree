@@ -1,3 +1,4 @@
+import { Declined } from "../prompts/navigation";
 import { git } from "../utils/git";
 import { choose } from "../prompts/new";
 import type { Output } from "../new/output";
@@ -26,8 +27,10 @@ export async function version(
         (update ||
           !ask ||
           (await choose("Use the local version?", ["Cancel", "Keep local version"])) === "Cancel")
-      )
+      ) {
+        if (ask && !update) throw new Declined();
         throw new Error("Use --no-update to keep the local version.");
+      }
     }
     return { commit: head };
   }
@@ -48,8 +51,10 @@ export async function version(
           (!ask ||
             (await choose("Use the local version?", ["Cancel", "Keep local version"])) ===
               "Cancel"))
-      )
+      ) {
+        if (ask && !update) throw new Declined();
         throw new Error("Cannot fast-forward. Use --no-update to keep the local version.");
+      }
     }
     return { commit: head };
   }
@@ -65,7 +70,7 @@ export async function version(
       : ["Update", "Keep local version", "Exit"]
     : ["Update to the latest remote commit", "Keep the local version", "Cancel"];
   const choice = await choose("Which version would you like to check out?", options);
-  if (choice === "Cancel") throw new Error("Cancelled.");
+  if (choice === "Cancel") throw new Declined();
   return {
     commit: choice === options[0] ? next : head,
     exit: choice === "Exit",

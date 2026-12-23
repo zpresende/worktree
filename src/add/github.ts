@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { git } from "../utils/git";
+import { Declined } from "../prompts/navigation";
 import { choose } from "../prompts/new";
 import { visible, type Output } from "../new/output";
 import { prUrl, remoteRepo } from "./review";
@@ -104,8 +105,9 @@ export async function github(
   if (!fresh && head) out.warn("Using cached PR data. It may be stale.");
   if (info && ["CLOSED", "MERGED"].includes(info.state)) {
     out.warn("This pull request is " + info.state.toLowerCase() + ".");
-    if (!ask || (await choose("Review this pull request?", ["Cancel", "Review"])) === "Cancel")
-      throw new Error("Review requires confirmation.");
+    if (!ask) throw new Error("Review requires confirmation. Run worktree add interactively.");
+    if ((await choose("Review this pull request?", ["Cancel", "Review"])) === "Cancel")
+      throw new Declined();
   }
   if (!info?.internal) {
     if (opts.dryRun)

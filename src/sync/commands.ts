@@ -1,7 +1,9 @@
+import { Declined } from "../prompts/navigation";
 import { randomUUID } from "node:crypto";
 import { readFileSync, lstatSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { loadConfiguration } from "../config/resolve";
+import { captureCheckout, recheck } from "../open/checkout";
 import { commandTrust } from "../config/trust";
 import { runCommands } from "../new/commands";
 import { interactive, Output, visible } from "../new/output";
@@ -10,15 +12,19 @@ import { locks } from "../utils/detect";
 import { git } from "../utils/git";
 import { list, message, type Plan, type Options } from "./plan";
 
-export class StopSync extends Error {}
+export class StopSync extends Declined {}
 export class Approvals {
   private choices = new Map<string, boolean>();
   constructor(readonly main: string) {}
-  async allow(commands: string[], purpose: "sync" | "repair", out: Output) {
+  async allow(commands: string[], purpose: "sync" | "repair", out: Output, validate: () => void) {
     const trust = commandTrust(this.main, commands, purpose);
     const key = JSON.stringify([purpose, commands]);
-    if (this.choices.has(key)) return this.choices.get(key)!;
-    if (trust.approved()) return true;
+    const previous = this.choices.get(key);
+    if (previous === false) return false;
+    if (previous || trust.approved()) {
+      validate();
+      return true;
+    }
     out.line(
       "◇  " +
         (purpose === "sync" ? "Post-sync commands" : "Lockfile repair") +
@@ -30,14 +36,20 @@ export class Approvals {
         "Command approval required. Review these commands in an interactive terminal.",
       );
     out.warn("Package managers and project commands can execute code from this worktree.");
+    out.line(
+      "│  Your decision applies to identical commands for this task in every worktree in this sync.",
+    );
     const choice = await choose(
       purpose === "sync"
         ? "Allow these commands to run after syncing?"
         : "Allow these commands to repair the lockfile?",
-      ["Run once", "Always trust these commands for this project", "Skip commands", "Cancel"],
+      ["Allow for this sync", "Always allow for this project", "Skip commands", "Cancel"],
+      "Skip commands",
     );
     if (choice === "Cancel") throw new StopSync("Cancelled. Check the completed updates above.");
-    if (choice === "Always trust these commands for this project") trust.remember();
+    // Do not remember or run an approval collected for a different checkout.
+    if (choice !== "Skip commands") validate();
+    if (choice === "Always allow for this project") trust.remember();
     const allowed = choice !== "Skip commands";
     this.choices.set(key, allowed);
     return allowed;
@@ -150,9 +162,20 @@ export function steps(
 }
 
 export async function postSync(plan: Plan, opts: Options, out: Output, approvals: Approvals) {
-  const { commands, prerequisites } = steps(plan, opts, out);
+  const { tree, repo } = plan;
+  const revision = git(tree.path, ["rev-parse", "HEAD"]);
+  const proposed = steps(plan, opts, out);
+  const { commands, prerequisites } = proposed;
   if (!commands.length) return;
-  if (!(await approvals.allow(commands, "sync", out))) {
+  const target = captureCheckout(repo, tree.path, tree.branch, revision);
+  const validate = () => {
+    recheck(repo, target, "Review the updated checkout before running commands.");
+    if (JSON.stringify(steps(plan, opts, out)) !== JSON.stringify(proposed))
+      throw new Error(
+        "Post-sync commands changed during review. Inspect .worktree.json before running them manually.",
+      );
+  };
+  if (!(await approvals.allow(commands, "sync", out, validate))) {
     out.line("│  Post-sync commands skipped.");
     return;
   }
@@ -161,9 +184,7 @@ export async function postSync(plan: Plan, opts: Options, out: Output, approvals
     prerequisites,
   });
   if (!result.complete)
-    throw new Error(
-      "Branch synced · Post-sync commands incomplete. Finish the outstanding steps manually.",
-    );
+    throw new Error("Post-sync commands incomplete. Run the remaining steps manually.");
 }
 
 type Conflict = { contents: Buffer; stages: string };
@@ -207,10 +228,11 @@ function restoreConflicts(path: string, snapshots: Map<string, Conflict>, out: O
 // have one regular lockfile with three index stages and its own manifest.
 export async function repair(plan: Plan, files: string[], out: Output, approvals: Approvals) {
   const path = plan.tree.path;
-  const regular = (f: string) => lstatSync(join(path, f), { throwIfNoEntry: false })?.isFile();
+  const regular = (f: string) => !!lstatSync(join(path, f), { throwIfNoEntry: false })?.isFile();
   const commands: string[] = [];
   const stages = () => git(path, ["ls-files", "-s", "-z"]);
   const index = stages();
+  const manifests = new Map<string, string>();
   const snapshots = new Map<string, Conflict>();
   for (const file of files) {
     const dir = dirname(file);
@@ -226,7 +248,9 @@ export async function repair(plan: Plan, files: string[], out: Output, approvals
     const entries = list(conflict);
     if (entries.length !== 3 || !entries.every((entry) => entry.startsWith("100644 ")))
       return false;
-    const { declared } = manifest(readFileSync(join(path, pkg), "utf8"));
+    const contents = readFileSync(join(path, pkg), "utf8");
+    manifests.set(pkg, contents);
+    const { declared } = manifest(contents);
     const locksHere = Object.keys(locks).filter((f) => regular(join(dir, f)));
     const pm = manager(declared, locksHere);
     if (locksHere.length !== 1 || !pm || pm.name !== lockMap.get(lock) || !Bun.which(pm.name))
@@ -245,15 +269,28 @@ export async function repair(plan: Plan, files: string[], out: Output, approvals
     commands.push(inRoot(dir, cmd));
   }
   if (regular(".nvmrc")) commands.unshift("nvm use");
-  if (!(await approvals.allow(commands, "repair", out))) return false;
-  if (
-    stages() !== index ||
-    files.some(
-      (file) =>
-        !regular(file) || !snapshots.get(file)!.contents.equals(readFileSync(join(path, file))),
+  const target = captureCheckout(
+    plan.repo,
+    path,
+    plan.strategy === "rebase" ? undefined : plan.tree.branch,
+    git(path, ["rev-parse", "HEAD"]),
+  );
+  const validate = () => {
+    recheck(plan.repo, target, "Review the conflict manually.");
+    if (
+      regular(".nvmrc") !== (commands[0] === "nvm use") ||
+      [...manifests].some(
+        ([file, text]) => !regular(file) || readFileSync(join(path, file), "utf8") !== text,
+      ) ||
+      stages() !== index ||
+      files.some(
+        (file) =>
+          !regular(file) || !snapshots.get(file)!.contents.equals(readFileSync(join(path, file))),
+      )
     )
-  )
-    throw new Error("Conflict changed during review. Resolve it manually.");
+      throw new Error("Conflict changed during review. Resolve it manually.");
+  };
+  if (!(await approvals.allow(commands, "repair", out, validate))) return false;
   const status = () =>
     git(path, [
       "status",

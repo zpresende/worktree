@@ -447,7 +447,8 @@ test("direct terminal mode skips prompts and a guided message-only amend leaves 
     [
       [review, enter],
       ["Which detail would you like to edit?", down + enter],
-      ["Commit message", "er" + enter],
+      // The menu also contains "Commit message". Wait for the editable preview.
+      ["→ feat(ACME-123): Old", "er" + enter],
       [review, enter],
     ],
   );
@@ -552,4 +553,27 @@ test("dry runs disable process filters during status checks as well as staging",
   expect(run(["-an", "Preview all"]).stdout).toContain("M  tracked");
   expect(index()).toEqual(before);
   expect(existsSync(join(home, "process"))).toBeFalse();
+});
+
+test("plain-text amendment edits require a type and appear in the final subject", async () => {
+  write("tracked");
+  git("commit", "-qam", "Old subject");
+  const editPrompt = "Which detail would you like to edit?";
+  await terminal(
+    ["--amend", "--allow-published-amend"],
+    [
+      [review, enter],
+      [editPrompt, down.repeat(2) + enter],
+      ["Scope (leave", "ui" + enter],
+      ["Choose a commit type to include", enter],
+      [review, down + enter],
+      [editPrompt, down.repeat(3) + enter],
+      ["Ticket (leave", "ACME-42" + enter],
+      [review, down + enter],
+      [editPrompt, down.repeat(5) + enter],
+      ["Mark as a breaking", down + enter],
+      [review, enter],
+    ],
+  );
+  expect(log()).toBe("feat(ui)!: Old subject (ACME-42)");
 });

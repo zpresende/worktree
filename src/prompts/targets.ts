@@ -1,7 +1,8 @@
+import { matchesIdentifier } from "../config/tickets";
 import * as p from "@clack/prompts";
-import { ticketId, UsageError, type Values } from "../new/naming";
+import { targetTicket, UsageError, type Values } from "../new/naming";
 import { interactive } from "../new/output";
-import { answer } from "./setup";
+import { answer } from "./navigation";
 import type { Tree } from "../remove/inspect";
 export async function match(trees: Tree[], input: string, values: Values, unattended = false) {
   const matches = await branchMatcher(input, values, unattended);
@@ -35,13 +36,8 @@ export async function branchMatcher(input: string, values: Values, unattended: b
         }),
       );
     }
-    identifier = ticketId(input, values.ticketPrefix);
+    identifier = targetTicket(input, values.ticketPrefix);
   }
   // Collect literal and identifier matches together before deciding whether it is safe to proceed.
-  return (branch?: string) => {
-    if (!branch) return false;
-    if (branch === input || branch.toUpperCase() === identifier) return true;
-    const segment = branch.split("/")[1]?.toUpperCase();
-    return segment === identifier || !!segment?.startsWith(identifier + "-");
-  };
+  return (branch?: string) => !!branch && matchesIdentifier(branch, input, identifier, ticketless);
 }

@@ -1,3 +1,5 @@
+import { Back, Declined, answer, checklist, navigable } from "./navigation";
+import type { Wizard } from "./wizard";
 import * as p from "@clack/prompts";
 import {
   branchName,
@@ -8,7 +10,6 @@ import {
   type Values,
 } from "../new/naming";
 import { visible } from "../new/output";
-import { answer } from "./setup";
 import { SuggestedTextPrompt } from "./suggested-text";
 
 export async function choose(message: string, labels: string[], initialValue?: string) {
@@ -62,10 +63,12 @@ async function titlePrompt(details: Details, settings: Values) {
 
 const typePrompt = "Which type of branch would you like to create?";
 export async function collect(
+  wizard: Wizard,
   args: string[],
   settings: Values,
   interactive: boolean,
   base?: string,
+  draft?: Details,
 ) {
   const input = parseInputs(args);
   if (
@@ -75,7 +78,12 @@ export async function collect(
     throw new UsageError(
       `${input.type ? "Unknown branch type " + input.type : "A branch type is required"}. Choose from ${settings.branchTypes.join(", ")}.`,
     );
-  const type = input.type ?? (await choose(typePrompt, settings.branchTypes));
+  const type =
+    input.type !== undefined
+      ? (draft?.type ?? input.type)
+      : await wizard.ask<string>("type", (previous) =>
+          choose(typePrompt, settings.branchTypes, previous),
+        );
   const askTicket =
     input.ticket === undefined && (input.title === undefined || !!settings.ticketPrefix);
   if (!interactive && input.title === undefined)
@@ -85,10 +93,18 @@ export async function collect(
   const needId = interactive && !settings.ticketPrefix && /^\d+$/.test(input.ticket ?? "");
   const ticket =
     askTicket || needId
-      ? await ticketPrompt(settings, undefined, needId)
-      : ticketId(input.ticket ?? "", settings.ticketPrefix);
-  const details: Details = { type, ticket, title: input.title ?? "", base };
-  if (input.title === undefined) details.title = await titlePrompt(details, settings);
+      ? await wizard.ask<string>("ticket", (previous) => ticketPrompt(settings, previous, needId))
+      : (draft?.ticket ?? ticketId(input.ticket ?? "", settings.ticketPrefix));
+  const details: Details = {
+    type,
+    ticket,
+    title: draft?.title ?? input.title ?? "",
+    base: draft?.base ?? base,
+  };
+  if (input.title === undefined)
+    details.title = await wizard.ask<string>("title", (previous) =>
+      titlePrompt({ ...details, title: previous ?? "" }, settings),
+    );
   return { details, review: askTicket || needId || input.title === undefined };
 }
 
@@ -100,27 +116,59 @@ export async function review(
   current: string,
 ) {
   p.note(description, "Review your worktree");
-  const action = await choose("Create this worktree?", ["Create", "Edit details", "Cancel"]);
-  if (action === "Cancel") throw new Error("Cancelled.");
+  const action = await navigable(() =>
+    choose("Create this worktree?", ["Create", "Edit details", "Cancel"]),
+  );
+  if (action === "Cancel") throw new Declined();
   if (action === "Create") return true;
-  const field = await choose("What would you like to edit?", [
-    "Branch type",
-    "Ticket",
-    "Branch title",
-    "Base branch",
-    "Back to review",
-  ]);
-  if (field === "Branch type")
-    details.type = await choose(typePrompt, settings.branchTypes, details.type);
-  if (field === "Ticket") details.ticket = await ticketPrompt(settings, details.ticket);
-  if (field === "Branch title") details.title = await titlePrompt(details, settings);
-  if (field === "Base branch")
-    details.base = await choose(
-      "Which base branch should this worktree use?",
-      [...new Set([current, ...bases, "HEAD"])],
-      current,
-    );
+  await editDetails(details, settings, bases, current);
   return false;
+}
+
+export async function editDetails(
+  details: Details,
+  settings: Values,
+  bases: string[],
+  current: string,
+) {
+  for (;;) {
+    let field: string | undefined;
+    try {
+      field = await navigable(() =>
+        choose("What would you like to edit?", [
+          "Branch type",
+          "Ticket",
+          "Branch title",
+          "Base branch",
+          "Back to review",
+        ]),
+      );
+      const draft = { ...details };
+      await navigable(async () => {
+        if (field === "Branch type")
+          draft.type = await choose(typePrompt, settings.branchTypes, draft.type);
+        if (field === "Ticket") {
+          draft.ticket = await ticketPrompt(settings, draft.ticket);
+          if (check(() => branchName(draft, settings))) {
+            p.log.info("Edit the title to use it with this ticket.");
+            draft.title = await titlePrompt(draft, settings);
+          }
+        }
+        if (field === "Branch title") draft.title = await titlePrompt(draft, settings);
+        if (field === "Base branch")
+          draft.base = await choose(
+            "Which base branch should this worktree use?",
+            [...new Set([current, ...bases, "HEAD"])],
+            current,
+          );
+      });
+      Object.assign(details, draft);
+      return;
+    } catch (error) {
+      if (!(error instanceof Back)) throw error;
+      if (!field) return;
+    }
+  }
 }
 
 export function commandList(commands: string[]) {
@@ -131,7 +179,7 @@ export async function selectCommands(commands: string[], external = false, edito
   const options = commands.map((cmd, value) => ({ value, label: visible(cmd) }));
   if (editor) options.push({ value: commands.length, label: "Open in " + editor });
   const selected = answer(
-    await p.multiselect({
+    await checklist({
       message: external ? "Which actions would you like to allow?" : "Which commands should run?",
       options,
       initialValues: external ? [] : options.map((o) => o.value),
@@ -144,21 +192,37 @@ export async function selectCommands(commands: string[], external = false, edito
   };
 }
 
-export async function approve(commands: string[], remember?: () => void, updating = false) {
+export async function approve(
+  commands: string[],
+  remember?: () => void,
+  updating = false,
+  trusted = false,
+) {
   p.note(commandList(commands), updating ? "Dependency installation" : "Post-creation commands");
-  const decision = await choose(
-    updating ? "Run these commands after updating?" : "Run these commands in the new worktree?",
-    [
-      "Run once",
-      ...(remember ? ["Always trust these commands for this project"] : []),
-      "Choose commands…",
-      "Skip setup",
-      "Cancel",
-    ],
-  );
-  if (decision === "Cancel") throw new Error("Cancelled.");
-  if (decision === "Skip setup") return [];
-  if (decision === "Choose commands…") return (await selectCommands(commands)).commands;
-  if (decision === "Always trust these commands for this project") remember?.();
-  return commands;
+  const skip = updating ? "Skip installation" : "Skip commands";
+  for (;;) {
+    const decision = await choose(
+      updating ? "Run these commands after updating?" : "Run these commands in the new worktree?",
+      [
+        "Run once",
+        ...(remember ? ["Always trust these commands for this project"] : []),
+        "Choose commands…",
+        skip,
+        "Cancel",
+      ],
+      trusted ? "Run once" : skip,
+    );
+    if (decision === "Cancel") throw new Declined();
+    if (decision === skip) return [];
+    if (decision === "Choose commands…") {
+      try {
+        return (await navigable(() => selectCommands(commands))).commands;
+      } catch (error) {
+        if (error instanceof Back) continue;
+        throw error;
+      }
+    }
+    if (decision === "Always trust these commands for this project") remember?.();
+    return commands;
+  }
 }

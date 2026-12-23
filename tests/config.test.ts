@@ -96,7 +96,7 @@ test("outside Git, config shows all defaults without creating files or starting 
   expect(stdout).toContain("Run worktree setup --global");
   for (const key of Object.keys(projectConfig.shape)) expect(stdout).toContain(key);
   expect(stdout).toMatch(/editor +auto \(Zed\) +Default/);
-  expect(stdout).toMatch(/noTicketLabel +null +Default/);
+  expect(stdout).toMatch(/noTicketLabel +Not set +Default/);
   expect(stdout).toMatch(/maxSlugLength +50 +Default/);
   expect(stdout).toMatch(/baseBranch +Auto-detect +Default/);
   expect(stdout).toMatch(/postCreateCommands +0 commands +Default/);
@@ -121,6 +121,8 @@ test("global view ignores even an unreadable project file and lists only global 
 });
 
 test("nested directory resolves overrides, explicit default values and inherited fields without side effects", () => {
+  writeFileSync(join(home, "code"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  env.PATH = home + ":" + env.PATH;
   writeGlobal({
     editor: "code",
     openInEditor: true,
@@ -148,7 +150,7 @@ test("nested directory resolves overrides, explicit default values and inherited
   expect(stdout).toMatch(/openInEditor +false +Project/);
   expect(stdout).toMatch(/branchTypes +docs, test +Project/);
   expect(stdout).toMatch(/maxSlugLength +50 +Project/);
-  expect(stdout).toMatch(/noTicketLabel +null +Project/);
+  expect(stdout).toMatch(/noTicketLabel +Not set +Project/);
   expect(stdout).toMatch(/ticketPrefix +ACME +Project/);
   expect(stdout).toMatch(/postCreateCommands +2 commands +Project/);
   expect(stdout).not.toContain("touch UNEXPECTED");
@@ -169,7 +171,7 @@ test("invalid settings fall back individually and project-only settings stay loc
   expect(stderr).toContain("Set this in .worktree.json");
   expect(stderr).toContain("NO-TICKET");
   expect(stdout).toMatch(/maxSlugLength +80 +Global/);
-  expect(stdout).toMatch(/noTicketLabel +null +Default/);
+  expect(stdout).toMatch(/noTicketLabel +Not set +Default/);
   expect(stdout).toMatch(/baseBranch +release +Project/);
 });
 

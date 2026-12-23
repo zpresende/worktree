@@ -23,13 +23,37 @@ cd /path/to/your/project
 "$cli" setup
 ```
 
-Use ↑ and ↓ to navigate, Space to toggle checkboxes, and Enter to confirm. On first setup, **All projects** creates global preferences and a separate project configuration. Choose **This project only** to keep everything in the project.
+Use ↑ and ↓ to navigate, Space to toggle checkboxes, and Enter to confirm. The › marker shows focus even with `NO_COLOR`. Press Tab or → to insert a suggestion in an empty field. Escape goes back when a previous step is available. Ctrl+C interrupts the operation.
+
+Search keeps your selections, including any hidden by the filter. In `sync -i` and `open --multiple`, **Review selection** clears the filter so you can check everything before proceeding. Removal always shows the selected worktrees for review.
+
+On first setup, **All projects** creates global preferences and a separate project configuration. Choose **This project only** to keep everything in the project.
 
 Review the JSON for each file before saving. Press Enter to **Save**, choose **Save and open** to open the saved files in your editor, or choose **Cancel** to leave everything unchanged. Press Ctrl+C at any step before saving to cancel. When saving both files, one confirmation covers both. If a save fails, setup rolls back the files it created.
 
 Run the same command again to open an existing file without replacing it. Add `--no-open` to hide **Save and open** and skip opening existing files.
 
 The local launcher runs the TypeScript source without changing the current directory. For a standalone binary, run `bun run build` and use `dist/worktree`. The binary includes the Bun runtime and dependencies. Project setup still needs Git. Neither approach installs a command on your PATH.
+
+## Help, previews and exit codes
+
+Run `worktree` or `worktree --help` for the command list. Each command has examples under `--help`. For example, run `worktree sync --help` to see which checkouts `--all` includes.
+
+Use `-n` or `--dry-run` to preview a workflow with local data. Previews skip Git hooks, external filters, filesystem monitors and lazy fetches. Filtered files can appear different during a preview. Sync and PR update previews check submodule revisions and leave checks for changes inside submodules to the real operation.
+
+Previews preserve working files, staged contents, refs and configuration. Git can refresh internal metadata while reading it, including a split index's shared file timestamp.
+
+Worktree locates each checkout from its directory. It clears inherited repository-specific Git variables such as `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` inside the CLI process. This keeps one checkout's staging area separate from another's. If the index hides entries marked `assume-unchanged` or `skip-worktree`, inspect them with `git ls-files -v`. Commit, sync, checkout updates and removal stop when they cannot verify those paths.
+
+| Code  | Meaning                                                          |
+| ----- | ---------------------------------------------------------------- |
+| `0`   | Success, including help, a valid preview or an expected no-op    |
+| `1`   | Cancelled, blocked or failed before completing the operation     |
+| `2`   | Invalid arguments or configuration                               |
+| `3`   | Partial success. Check the recovery instructions before retrying |
+| `130` | Interrupted, for example with Ctrl+C                             |
+
+An unknown editor name is invalid input (`2`). An explicitly requested editor that cannot be found blocks the request (`1`). If automatic opening fails after a successful checkout, Worktree prints a warning and keeps the checkout. The `config` and `setup` commands can still read usable settings from a malformed configuration to help you repair it.
 
 ## Create a worktree
 
@@ -46,14 +70,18 @@ The second command creates `feature/ACME-123-add-search` in `../{repo}-worktrees
 Worktree shows nearby directories relative to where you ran the command, with at most one `../`. For more distant locations it uses `~/` inside your home directory and absolute paths elsewhere. Use `--verbose` to see the absolute destination.
 
 - `--dry-run` previews the plan with local Git data. It skips fetching, approval, creation, commands and editor launch.
-- Use `--base origin/main` to choose a starting branch or `--from-current` to use the current commit. Automatic selection fetches `origin` when available. Use `--no-fetch` to work offline.
-- Review project commands before trusting them. Personal setup remembers your selected commands. For shared or edited lists, you can run once, remember your approval, choose individual commands, skip setup or cancel. An approval covers the exact list for this repository. Code called by those commands can change independently.
-- Commands run in one non-interactive Bash session in the new directory. Use `--verbose` for command output or `--no-setup` to skip setup. If setup fails, retry, skip the failed step or stop. Your new branch and directory remain available.
+- Use `--base origin/main` to choose a starting branch or `--from-current` to use the current commit. Automatic selection fetches `origin` when available. A remote base must match a branch and commit reported by that fetch. Use `--no-fetch` to deliberately use cached data, which may include deleted branches.
+- Untrusted commands default to **Skip commands**. Review project commands before trusting them. Personal setup remembers your selected commands. For shared or edited lists, you can run once, remember your approval, choose individual commands, skip setup or cancel. An approval covers the exact list for this repository. Code called by those commands can change independently.
+- Commands run in one non-interactive Bash session in the new directory. Use `--verbose` for command output or `--no-setup` to skip setup. If a step fails, the default is to stop. Retrying may repeat changes the command already made. Your new branch and directory remain available.
 - Use `--print-path` for scripts. It leaves the editor closed unless explicitly requested. Supply all required arguments and check the exit code before using the path. On success stdout contains just the absolute path and a newline.
+
+If checkout fails after Git creates a branch, Worktree reports partial success (`3`) and preserves the branch. Check `git worktree list` and `git branch` before retrying. Worktree verifies the checkout, branch and commit before it runs setup or opens the editor.
 
 Run `"$cli" new --help` for all options. The [command reference](docs/commands/new.md) covers naming, conflicting branches, approval, recovery and exit codes.
 
 ## Check out an existing branch or GitHub PR
+
+In guided creation, you can edit a conflicting branch name without starting over. For an existing local branch, you can also check it out or open its registered worktree.
 
 Run [`worktree add`](docs/commands/add.md) without arguments for a searchable branch picker, or supply an exact branch name, ticket or GitHub pull request.
 
@@ -68,7 +96,11 @@ Run [`worktree add`](docs/commands/add.md) without arguments for a searchable br
 
 A remote-only branch gets a local branch tracking the selected source. If a single-branch clone or other fetch rules prevent tracking, Worktree stops before creating a branch or directory. For an existing local branch, use `--update` to allow a fast-forward or `--no-update` to keep its current revision. An ordinary branch already checked out elsewhere keeps its existing directory and skips setup.
 
-A PR URL must match the repository Git actually fetches from. Use `git remote get-url origin` to check the fetch URL for `origin`. Use `-p 456` for PR #456 and a bare number for a ticket. Reviews use an isolated `pr/456` branch. Run the command again from another checkout to revisit the review. The optional GitHub CLI provides PR details. Without verified source information, setup commands and editor opening require explicit choices.
+For a new checkout, `add` reads setup commands from the selected commit's `.worktree.json`. If that file omits `postCreateCommands`, setup has zero commands. Only a commit without a project file can inherit the main checkout's personal setup commands. Directory and editor choices still come from the invoking checkout.
+
+A PR URL must match the repository Git actually fetches from. Use `git remote get-url origin` to check the fetch URL for `origin`. Use `-p 456` for PR #456 and a bare number for a ticket. Reviews use an isolated `pr/456` branch. Run the command again from another checkout to revisit the review. The optional GitHub CLI provides PR details. Without verified source information, setup commands and editor opening require explicit choices. If a checkout hook fails after creating the review, Worktree keeps it unverified. Incomplete review records block opening, synchronization and removal until you inspect the local Git settings.
+
+Use `-p` or `--pr` once per command. To open or remove several reviews, pass their URLs as separate arguments. If you rename a review branch, `add`, `open` and `remove` find it by its saved PR metadata. They stop if several branches claim the same PR number.
 
 From another checkout, remove a review by its PR URL, `--pr` number or local branch. Cleanup preserves the GitHub PR and the contributor's branch. Use `--keep-branch` to retain the local review branch and its metadata.
 
@@ -112,6 +144,8 @@ By default, removal deletes the entire directory, its Git registration and the l
 - `-y, --yes` skips ordinary confirmation. Scripts must supply explicit targets or `--all` and use `--yes` for actual removal.
 - `-f, --force` allows discarding uncommitted changes. Combining it with `--yes` requires one explicit, unambiguous worktree. Neither flag approves deleting unpublished commits.
 
+Nested repositories require manual handling, including inside ignored `dist/` or `node_modules/` directories. Neither `--force` nor `--yes` bypasses this protection.
+
 See the [removal reference](docs/commands/remove.md) for ignored files, safety checks, partial cleanup and exit codes.
 
 ## Sync worktrees
@@ -132,7 +166,9 @@ Run `"$cli" sync` in a checkout to bring its branch up to date with the project'
 - Use `--base` to override `baseBranch`. Otherwise automatic detection checks `origin/HEAD`, `origin/develop`, `origin/main` and `origin/master`. For a local-only project, specify a local branch. Use `--no-fetch` for cached references or `--dry-run` for a local preview.
 - Sync fast-forwards when possible and merges divergent branches by default. Choose `--rebase` or `--ff-only` to override the strategy. A local counterpart of the remote base only accepts fast-forward updates. Worktree never pushes.
 - Commit or stash tracked changes before syncing. If a target is blocked or encounters conflicts, independent worktrees can still finish. Follow the printed Git recovery instructions in the affected checkout.
-- Review commands before approving them. Worktree can regenerate supported lockfiles when they are the only conflicts, install dependencies when manifests or lockfiles change, and run `postSyncCommands` after an update. These approvals are separate from creation. Use `--no-resolve-lockfiles`, `--no-install` and `--no-commands` to skip each step independently.
+- If incoming commits change `.worktree.json`, the preview uses the incoming settings for post-sync commands when only the incoming side changed the file. If both sides changed it, the preview warns that it uses current settings. The actual run reads the resulting checkout before requesting approval.
+- Sync checks for nested repositories in the paths an update could change. If the checkout, revision or proposed commands change during approval, Worktree stops the affected step. Completed Git updates remain in place.
+- Review commands before approving them. Worktree can regenerate supported lockfiles when they are the only conflicts, install dependencies when manifests or lockfiles change, and run `postSyncCommands` after an update. These approvals are separate from creation. **Allow for this sync** covers identical commands for the same purpose across the selected worktrees in this invocation. **Skip commands** is the default. Use `--no-resolve-lockfiles`, `--no-install` and `--no-commands` to skip each step independently.
 - If a command fails after Git succeeds, the branch stays updated. Finish pending steps manually. Sync skips setup when the branch is already up to date.
 
 Run `"$cli" sync --help` for options. The [sync reference](docs/commands/sync.md) covers publication checks, command approval, conflict recovery and exit codes.
@@ -168,7 +204,7 @@ Run `worktree config` from anywhere inside a checkout, including a linked worktr
 ◇  Branch naming
 │  branchTypes         feature, fix, chore, maintenance  Global
 │  ticketPrefix        ACME                              Project
-│  noTicketLabel       null                              Default
+│  noTicketLabel       Not set                           Default
 │  maxSlugLength       50                                Default
 ```
 
@@ -176,13 +212,17 @@ The report starts with the configuration files it found. If there are none, it s
 
 Each row shows the effective value and its source. **Project** overrides **Global**. **Detected** means Git supplied the base branch because the project didn't specify one. **Default** marks built-in settings. For example, `auto (Zed)` shows the editor detected for this terminal, while the source describes where the `auto` preference came from.
 
-The report shows the number of post-creation and post-sync commands. It never runs those commands, opens an editor, fetches branches or writes configuration files.
+A missing ticketless label appears as **Not set**. Setting `maxCommitSubjectLength` to `null` displays **Disabled**. The report shows the number of post-creation and post-sync commands. It never runs those commands, opens an editor, fetches branches or writes configuration files.
 
 Use `worktree config --global` to see just the global preferences and their defaults. Outside a Git repository, `worktree config` shows global preferences alongside the project defaults. Inside a repository it resolves a missing base branch using the same local Git references as setup.
 
 ## Configuration keys
 
 The global file sets your defaults. A project can override any preference by using the same key in `.worktree.json`. Remove an override to inherit the global preference again.
+
+A linked checkout uses its own project file as a whole. If it has none, it can use the main checkout's untracked personal file. A missing tracked `.worktree.json` stops the command with exit code `2`. Restore it before continuing. This keeps `remove --all` from silently switching to the default directory.
+
+Both type lists require unique entries. A project list replaces the global list. Each `commitTypeMap` entry overrides just that branch type. If the merged map points to a type outside `commitTypes`, `config`, `setup` and `commit` warn you. You can still supply an allowed type explicitly.
 
 | Key                         | Where it applies  | What to enter                                                                                    |
 | --------------------------- | ----------------- | ------------------------------------------------------------------------------------------------ |
@@ -201,7 +241,7 @@ The global file sets your defaults. A project can override any preference by usi
 | `autoResolveLockfiles`      | Global or project | Attempt approved lockfile repair during sync. Defaults to `true`.                                |
 | `installDependenciesOnSync` | Global or project | Install dependencies after relevant changes. Defaults to `true`.                                 |
 | `postSyncCommands`          | Project only      | Ordered commands to run after an update, such as `["pnpm run generate"]`. Defaults to `[]`.      |
-| `baseBranch`                | Project only      | Base for creation, synchronization and commit protection, such as `"origin/main"`                |
+| `baseBranch`                | Project only      | Named branch for creation, removal checks, sync and commit protection, such as `"origin/main"`   |
 | `worktreeDirectory`         | Project only      | The parent directory for new worktrees, such as `"../{repo}-worktrees"`                          |
 | `ticketPrefix`              | Project only      | An optional prefix, such as `"ACME"` for ticket `ACME-123`                                       |
 | `noTicketLabel`             | Project only      | A label such as `"NO-TICKET"` for branches without tickets. Omit it or use `null` for no label.  |
@@ -252,7 +292,7 @@ The wizard offers Auto-detect and the supported editors it finds on this machine
 
 Standalone terminals such as Terminal.app have no host IDE. With Auto-detect, setup automatically selects the only supported editor it finds as the fallback. If it finds several, it asks you to choose one. For example, `"fallbackEditor": "zed"` uses Zed in Terminal.app while the VS Code terminal still uses VS Code. Selecting a specific preferred editor skips this question and uses that editor everywhere.
 
-If the fallback is missing or unavailable, Auto-detect checks `VISUAL`, then `EDITOR`, then the system opener for configuration files. For directories, Worktree prints a navigation command if it cannot find a launcher. Project settings can inherit or override the global fallback. To add a fallback to an existing configuration, reopen it with setup and add the `fallbackEditor` field.
+If the fallback is missing or unavailable, Auto-detect checks `VISUAL`, then `EDITOR`, then the system opener for configuration files. For directories, `worktree config` shows `auto (No editor detected)` when no launcher is available. You can still create a checkout and use the printed navigation command. Previews show the editor's default for unsupported window options and mark support as unverified when it requires running the editor. Project settings can inherit or override the global fallback. To add a fallback to an existing configuration, reopen it with setup and add the `fallbackEditor` field.
 
 `openInEditor` controls whether to open new worktrees automatically. When enabled, the wizard checks the selected editor's CLI help for both window actions. If either is unavailable, the wizard skips the window question. The `editorWindow` preference has three possible values.
 
@@ -283,9 +323,10 @@ For example, a project that inherits all its preferences and has an NVM version 
 }
 ```
 
-- Setup uses the detected base branch automatically when there are no alternatives. Otherwise, press Enter to accept the displayed branch or select **Choose another branch…** to search local and remote-tracking branches. Setup checks the local `origin/HEAD` target, then `origin/develop`, `origin/main`, `origin/master` and the main checkout's current branch, in that order. It saves the selected branch name without fetching.
-- Press Enter to use `../{repo}-worktrees`, press Tab or → to edit the default, or type your own directory. As you type, the preview replaces `{repo}` with the main checkout's name. Setup saves the template without creating a directory.
-- For tickets like `ACME-123`, enter `ACME` as the ticket prefix. Setup then offers an optional label for work without a ticket. Press Enter to omit the label. You can also set `noTicketLabel` manually without a prefix. Start with a letter or digit and use letters, digits, hyphens or underscores.
+- Setup uses the detected base branch automatically when there are no alternatives. Otherwise, press Enter to accept the displayed branch or select **Choose another branch…** to search local and remote-tracking branches. Setup checks the local `origin/HEAD` target, then `origin/develop`, `origin/main`, `origin/master` and the main checkout's current branch, in that order. It saves the selected branch name without fetching. With a detached main checkout and no detected remote base, setup offers named branches or leaves the setting unset if none exist.
+- Without a configured or detected remote base, only `new` and `remove` fall back to the main checkout's current branch or detached commit. Set `baseBranch` to a named branch for local sync and commit protection. Use `worktree new --base HEAD` or `--from-current` to start from the invoking checkout once.
+- Press Enter to use `../{repo}-worktrees`, press Tab or → to edit the default, or type your own directory. As you type, the preview replaces `{repo}` with the main checkout's name. Relative paths start at the main checkout. Absolute paths and `~/` are supported. Worktree refuses symlinked parents and paths inside `.git`. Setup saves the template without creating a directory.
+- For tickets like `ACME-123`, enter `ACME` as the ticket prefix. Setup then offers an optional label for work without a ticket. Press Enter to omit the label. You can also set `noTicketLabel` manually without a prefix. Start with a letter or digit and use letters, digits, hyphens or underscores. Choose a label distinct from the ticket prefix, ignoring case. Labels cannot start with a ticket ID. A complete ID like `ACME-123` takes precedence over a shorter label like `ACME`, even when the project uses a different prefix.
 - Setup suggests commands from `.nvmrc`, package manager metadata, lockfiles, and the package's setup script. All suggestions start checked. Deselect any or all of them. You can edit the array after saving. Setup never executes these commands.
 
 **Just me** is the default. It writes the config in the main checkout and uses Git's local exclude file to keep it untracked. Linked worktrees can open that config when they have no config of their own. Local ignore rules do not protect files already tracked by Git.

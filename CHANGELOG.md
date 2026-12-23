@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Show keyboard focus without color, disclose filtered selections and confirm hidden targets before opening or syncing. Escape revisits earlier wizard questions, and cancellations use neutral messages.
+- Skip untrusted commands by default and explain which worktrees a sync approval covers. Warn before retrying failed steps and default to stopping.
+- Offer editing, checkout or opening during guided branch collision recovery.
+- Running `worktree` displays help and exits successfully. All eight commands include examples, and invalid arguments return `2` with a usage hint. Choosing **Cancel** in setup returns `1`.
+- Editor previews distinguish unsupported window options from options that need verification at launch. Configuration reports directory-compatible editors.
+- Validate named bases, unique branch and commit types, and ticketless labels. Warn about commit mappings excluded by the effective type list. Show disabled warnings, unset labels and local base fallback in `worktree config`.
+
+### Fixed
+
+- Allow concurrent history writers more time to finish and explain busy or invalid history files.
+- Request a commit type for structured edits to plain-text amendments. Clarify missing remote and ticket settings, blocked removals and partial setup recovery.
+- Isolate Git's repository and index environment for each CLI invocation. Reject hidden index entries when checking changes for commit, sync, checkout updates and removal.
+- Protect nested repositories from removal and incoming changes, including in ignored directories. Keep PR protections in place when a checkout hook fails.
+- Recheck checkout identity and commands after approval. Refuse stale remote bases after fetching and report branches left by failed creation.
+- Stop on missing tracked settings before falling back to defaults. Give full ticket IDs priority over shorter ticketless labels during selection, duplicate checks and commit generation.
+- Resolve `~/` and `{repo}` consistently across setup, creation and removal. Reject symlinked directory parents and paths inside `.git`. Detached setup only saves named branches.
+- Respect the selected commit's entire project file for `add` setup commands. Preview incoming sync commands and flag uncertain estimates when both sides changed the configuration.
+- Reject repeated `--pr` flags before acting on a review. PR selectors follow renamed branches and stop on ambiguous ownership.
+- Prevent Git filters from running during removal, sync and PR update previews.
+
 ## [0.8.0](https://github.com/zpresende/worktree/compare/v0.7.0...v0.8.0) · 2026-12-23
 
 ### Added

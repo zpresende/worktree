@@ -8,11 +8,22 @@ import { Command } from "commander";
 import { version } from "../package.json";
 import { config } from "./commands/config";
 import { setup } from "./commands/setup";
-import { Cancelled } from "./prompts/setup";
+import { diagnostic, reportFailure, usageHint } from "./utils/cli";
+import { beginPreview } from "./utils/git";
+import { isolateGitEnvironment } from "./utils/safety";
+
+isolateGitEnvironment();
 
 const program = new Command()
   .name("worktree")
   .version(version)
+  .configureOutput({
+    outputError: (message, write) => write(diagnostic(message.replace(/^error: /, ""))),
+  })
+  .exitOverride((error) => process.exit(error.exitCode === 0 ? 0 : 2))
+  .hook("preAction", (_, command) => {
+    if (command.opts().dryRun) beginPreview();
+  })
   .description("Manage Git worktrees and commit changes");
 registerNew(program);
 registerAdd(program);
@@ -24,22 +35,26 @@ program
   .command("config")
   .description("Show effective settings and where they come from")
   .option("--global", "Show global preferences and their defaults only")
+  .addHelpText("after", "\nExamples:\n  worktree config\n  worktree config --global")
   .action(config);
 program
   .command("setup")
   .description("Create a configuration or open the existing file")
   .option("--global", "Set default preferences for all projects")
   .option("--no-open", "Keep configuration files closed after setup")
+  .addHelpText(
+    "after",
+    "\nExamples:\n  worktree setup\n  worktree setup --global\n  worktree setup --no-open",
+  )
   .action(setup);
 
+for (const command of [program, ...program.commands]) {
+  command.showHelpAfterError(usageHint(command.name()));
+}
+
 try {
-  await program.parseAsync();
+  if (process.argv.length === 2) program.outputHelp();
+  else await program.parseAsync();
 } catch (error) {
-  if (error instanceof Cancelled) {
-    console.error("Cancelled. No changes made.");
-    process.exitCode = 130;
-  } else {
-    console.error("worktree:", error instanceof Error ? error.message : String(error));
-    process.exitCode = 1;
-  }
+  reportFailure(process.argv[2] ?? "worktree", error);
 }

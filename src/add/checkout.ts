@@ -1,13 +1,13 @@
 import { lstatSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { git, type Repository } from "../utils/git";
+import { join } from "node:path";
+import { checkoutStatus, git, type Repository } from "../utils/git";
 import { type Output } from "../new/output";
 import { destination, registered, reserve } from "../new/repository";
 import { registrations, type Tree } from "../remove/inspect";
 import { checkoutSafety, checkCollisions } from "../sync/plan";
 import { checkTracking } from "./tracking";
 import { branches, type State } from "./branches";
-import { recorded, saveReview, remoteRepo, type Review } from "./review";
+import { recorded, resolveReview, saveReview, remoteRepo, type Review } from "./review";
 import { record } from "../open/history";
 
 export function locate(repo: Repository, branch: string, directory: string) {
@@ -43,10 +43,6 @@ export function locate(repo: Repository, branch: string, directory: string) {
     );
   if (lstatSync(path, { throwIfNoEntry: false }))
     throw new Error("Destination already exists at " + path + ".");
-  for (let dir = dirname(path); dir !== dirname(dir); dir = dirname(dir)) {
-    if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink())
-      throw new Error("Refusing symlink in worktree directory: " + dir);
-  }
   return { path, tree: undefined };
 }
 
@@ -56,9 +52,7 @@ export function clean(tree: Tree, main: string, commit: string) {
   const admin = git(tree.path, ["rev-parse", "--absolute-git-dir"]);
   if (lstatSync(join(admin, "index.lock"), { throwIfNoEntry: false }))
     throw new Error("Worktree index is locked.");
-  if (
-    git(tree.path, ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"])
-  )
+  if (checkoutStatus(tree.path, "all"))
     throw new Error("Uncommitted changes. Preserve them before updating.");
 }
 
@@ -72,6 +66,8 @@ export function guard(
 ) {
   const local = "refs/heads/" + branch;
   function snapshot(current: State) {
+    const owner = pr && resolveReview(repo.main, pr.number, pr.url);
+    if (owner && owner.branch !== branch) throw new Error("PR ownership changed. Review it again.");
     const { path, tree } = locate(repo, branch, directory);
     const upstream = source ? current.refs.get(source) : undefined;
     if (!current.refs.has(local) && upstream?.remote) checkTracking(repo.main, upstream);
@@ -80,7 +76,7 @@ export function guard(
       tree,
       local: current.refs.get(local),
       source: upstream,
-      review: recorded(repo.main, branch),
+      review: owner ? owner.review : recorded(repo.main, branch),
       url: pr ? remoteRepo(repo.main, pr.remote) : undefined,
       head: pr ? git(repo.main, ["rev-parse", "-q", "--verify", pr.ref], true) : undefined,
     };
@@ -113,7 +109,15 @@ export async function checkout(
   const tracking = local ? local.upstream : pr ? "" : (source?.ref ?? "");
   if (!tree) {
     const release = reserve(path);
+    // Mark ownership before Git can expose a checkout to hooks or another CLI.
+    // A number alone is incomplete metadata, so readers refuse ordinary use.
+    const marker = "branch." + branch + ".worktreePrNumber";
+    let marked = false;
     try {
+      if (pr && !local) {
+        git(repo.main, ["config", "--local", "--add", marker, pr.number]);
+        marked = true;
+      }
       const args = local
         ? ["--no-guess-remote", path, branch]
         : ["--no-track", "-b", branch, path, commit];
@@ -125,12 +129,26 @@ export async function checkout(
       );
       changed();
     } catch (error) {
-      if (
-        (lstatSync(path, { throwIfNoEntry: false }) && registered(repo, branch, path)) ||
-        (!local && git(repo.main, ["rev-parse", "-q", "--verify", "refs/heads/" + branch], true))
-      )
-        changed();
+      const attached = lstatSync(path, { throwIfNoEntry: false }) && registered(repo, branch, path);
+      const tip =
+        !local && git(repo.main, ["rev-parse", "-q", "--verify", "refs/heads/" + branch], true);
+      if (attached || tip) changed();
       release();
+      if (marked && pr) {
+        if (attached && tip === commit) {
+          // A post-checkout hook can fail after checkout. Preserve the PR identity
+          // without granting automatic editor access to an incomplete review.
+          saveReview(repo.main, branch, {
+            number: pr.number,
+            remote: pr.remote,
+            url: pr.url,
+            head: commit,
+            source: "unknown",
+          });
+        } else if (!tip && !attached) {
+          git(repo.main, ["config", "--local", "--unset", marker, "^" + pr.number + "$"]);
+        }
+      }
       throw error;
     }
     if (!local && tracking) git(path, ["branch", "--set-upstream-to=" + tracking, "--", branch]);

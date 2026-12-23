@@ -1,13 +1,12 @@
-import { prNumber, prUrl } from "../add/review";
+import { Back, navigable } from "../prompts/navigation";
+import { reportFailure, prOption } from "../utils/cli";
+import { prNumber, prUrl, resolveReview } from "../add/review";
 import type { Command } from "commander";
 import { match } from "../prompts/targets";
 import { basename } from "node:path";
-import { styleText } from "node:util";
-import { InvalidConfig } from "../config/files";
 import { resolveConfiguration } from "../config/resolve";
 import { UsageError } from "../new/naming";
 import { interactive, Output, visible } from "../new/output";
-import { Cancelled } from "../prompts/setup";
 import { name, pick, review } from "../prompts/remove";
 import { execute } from "../remove/execute";
 import { assess, bulkSkip, inside, snapshot, type Options, type Plan } from "../remove/inspect";
@@ -20,17 +19,18 @@ export function registerRemove(program: Command) {
     .description("Remove worktrees and their local branches")
     .argument("[targets...]", "Branch names, refs/heads/<branch>, tickets or GitHub PR URLs")
     .optionsGroup("Selection options:")
-    .option("-p, --pr <number>", "Remove a local GitHub PR review")
-    .option("-a, --all", "Select all eligible worktrees in the configured directory")
+    .addOption(prOption("Remove a local GitHub PR review"))
+    .option(
+      "-a, --all",
+      "Select eligible worktrees in the configured directory, excluding the main and current checkouts",
+    )
     .optionsGroup("Removal options:")
     .option("-k, --keep-branch", "Preserve local branches after removal")
     .option("-f, --force", "Allow discarding uncommitted changes")
     .option("-y, --yes", "Skip standard confirmation prompts")
     .optionsGroup("Output options:")
     .option("-n, --dry-run", "Preview removal without making changes")
-    .option("-v, --verbose", "Show absolute paths and detailed Git output")
-    .showHelpAfterError("Run worktree remove --help for usage.")
-    .exitOverride((error) => process.exit(error.exitCode === 0 ? 0 : 2))
+    .option("-v, --verbose", "Show absolute paths and detailed output")
     .addHelpText(
       "after",
       "\nExamples:\n  worktree remove\n  worktree rm ACME-123 -k\n  worktree remove 1234 5678\n  worktree rm -p 456\n  worktree rm -anv",
@@ -39,16 +39,7 @@ export function registerRemove(program: Command) {
     try {
       await remove(targets, opts);
     } catch (error) {
-      const invalid = error instanceof UsageError || error instanceof InvalidConfig;
-      const interrupted = error instanceof Cancelled;
-      const message = interrupted
-        ? "Removal interrupted."
-        : error instanceof Error
-          ? error.message
-          : String(error);
-      console.error(styleText("red", "✗") + "  " + message);
-      if (invalid) console.error("Run worktree remove --help for usage.");
-      process.exitCode = interrupted ? 130 : invalid ? 2 : 1;
+      reportFailure(cmd.name(), error);
     }
   });
 }
@@ -57,7 +48,7 @@ async function remove(targets: string[], opts: Options & { pr?: string }) {
   if (opts.pr !== undefined) {
     if (targets.length || opts.all)
       throw new UsageError("Cannot combine --pr with targets or --all.");
-    targets = ["pr/" + prNumber(opts.pr)];
+    targets = ["PR #" + prNumber(opts.pr)];
   }
   if (opts.all && targets.length)
     throw new UsageError("Cannot combine --all and explicit targets.");
@@ -87,8 +78,13 @@ async function remove(targets: string[], opts: Options & { pr?: string }) {
   const groups = [];
   for (const input of targets) {
     const url = prUrl(input);
-    const target = url ? "pr/" + url.number : input;
-    const matches = await match(ctx.trees, target, values, opts.force && opts.yes);
+    const number = opts.pr ?? url?.number;
+    const owner = number && resolveReview(repo.main, number, url?.url, ctx.reviews);
+    const matches = owner
+      ? ctx.trees.filter((tree) => tree.branch === owner.branch)
+      : await match(ctx.trees, input, values, opts.force && opts.yes);
+    if (owner && (!owner.review || matches?.length !== 1))
+      throw new Error("Expected one registered PR review for " + visible(input) + ".");
     if (matches && !matches.length)
       throw new Error(
         `No worktree found for ${visible(input)}. Run worktree remove to select an available worktree.`,
@@ -125,7 +121,9 @@ async function remove(targets: string[], opts: Options & { pr?: string }) {
         (tree.path === repo.root && repo.root !== repo.main ? "\n" + out.cd(repo.main) : "");
       blocked++;
       const target = tree.branch && !out.verbose ? tree.branch : visible(tree.path);
-      out.warn(`Skipped ${target} — ${reason}`);
+      if (groups.length === 1 && candidates.length === 1)
+        throw new Error("Cannot remove " + target + ". " + reason);
+      out.warn("Skipped " + target + " — " + reason);
     }
   }
   let picked = false;
@@ -157,11 +155,24 @@ async function remove(targets: string[], opts: Options & { pr?: string }) {
     out.line("└  Nothing to remove.");
     return;
   }
-  const actions = await review([...selected], pool, picked ? { ...opts, yes: false } : opts, out);
+  let selection = [...selected];
+  let actions;
+  for (;;) {
+    try {
+      const reviewSelection = () =>
+        review(selection, pool, picked ? { ...opts, yes: false } : opts, out);
+      actions =
+        picked && pool.length > 1 ? await navigable(reviewSelection) : await reviewSelection();
+      break;
+    } catch (error) {
+      if (!(error instanceof Back)) throw error;
+      selection = await pick(pool, out, selection);
+    }
+  }
   if (actions.length) {
     const skipped = opts.all
       ? pool.length + blocked - actions.length
-      : [...selected].filter((plan) => !actions.some((action) => action.plan === plan)).length;
+      : selection.filter((plan) => !actions.some((action) => action.plan === plan)).length;
     await execute(repo, values, actions, out, skipped);
   }
 }

@@ -1,10 +1,10 @@
+import { Declined, answer, confirmHidden, selectionSummary } from "./navigation";
 import { AutocompletePrompt } from "@clack/core";
 import * as p from "@clack/prompts";
 import { styleText } from "node:util";
 import { interactive, visible, type Output } from "../new/output";
 import { risks, type Action, type Options, type Plan } from "../remove/inspect";
 import { choose } from "./new";
-import { answer } from "./setup";
 
 export function name(plan: Plan, out: Output) {
   if (plan.review) return plan.tree.branch + " · GitHub PR #" + plan.review.number;
@@ -36,51 +36,66 @@ export async function pickPaths(
   options: { label: string; value: string; disabled?: boolean }[],
   message: string,
   initial: string[],
+  sync?: "sync" | "preview",
 ) {
-  const prompt = new AutocompletePrompt({
-    options,
-    multiple: true,
-    initialValue: initial,
-    filter: (input, option) => option.label.toLowerCase().includes(input.toLowerCase()),
-    validate: (values) =>
-      Array.isArray(values) && values.length ? undefined : "Select at least one worktree.",
-    render() {
-      const title = `${p.symbol(this.state)}  ${message}`;
-      const count = `│  ${this.selectedValues.length} selected`;
-      if (this.state === "submit" || this.state === "cancel") return title + "\n" + count;
-      const lines = p.limitOptions({
-        cursor: this.cursor,
-        options: this.filteredOptions,
-        rowPadding: 8,
-        columnPadding: 3,
-        style: (item, active) => {
-          const mark = item.disabled
-            ? "–"
-            : this.selectedValues.includes(item.value)
-              ? p.S_CHECKBOX_SELECTED
-              : p.S_CHECKBOX_INACTIVE;
-          return styleText(active ? "cyan" : "dim", mark + " " + item.label);
-        },
-      });
-      return [
-        title,
-        "│  Search  " + this.userInputWithCursor,
-        ...(lines.length ? lines : ["No matches"]).map((line) => "│  " + line),
-        count,
-        this.state === "error" ? "│  " + this.error : "",
-        "└  ↑/↓ to navigate · Space to select · Enter to continue",
-      ]
-        .filter(Boolean)
-        .join("\n");
-    },
-  });
-  // Space toggles the first match, even before an arrow key has been pressed.
-  prompt.isNavigating = true;
-  prompt.on("key", () => {
+  for (;;) {
+    let hidden: string[] = [];
+    const prompt = new AutocompletePrompt({
+      options,
+      multiple: true,
+      initialValue: initial,
+      filter: (input, option) => option.label.toLowerCase().includes(input.toLowerCase()),
+      validate: (values) =>
+        Array.isArray(values) && values.length ? undefined : "Select at least one worktree.",
+      render() {
+        const title = `${p.symbol(this.state)}  ${message}`;
+        const visiblePaths = new Set(this.filteredOptions.map((item) => item.value));
+        hidden = options
+          .filter(
+            (item) => this.selectedValues.includes(item.value) && !visiblePaths.has(item.value),
+          )
+          .map((item) => item.label.trim());
+        const count = selectionSummary(this.selectedValues.length, hidden).join("\n");
+        if (this.state === "submit" || this.state === "cancel") return title + "\n" + count;
+        const lines = p.limitOptions({
+          cursor: this.cursor,
+          options: this.filteredOptions,
+          rowPadding: 8,
+          columnPadding: 5,
+          style: (item, active) => {
+            const mark = item.disabled
+              ? "–"
+              : this.selectedValues.includes(item.value)
+                ? p.S_CHECKBOX_SELECTED
+                : p.S_CHECKBOX_INACTIVE;
+            return styleText(
+              active ? "cyan" : "dim",
+              (active ? "› " : "  ") + mark + " " + item.label,
+            );
+          },
+        });
+        return [
+          title,
+          "│  Search  " + this.userInputWithCursor,
+          ...(lines.length ? lines : ["No matches"]).map((line) => "│  " + line),
+          count,
+          this.state === "error" ? "│  " + this.error : "",
+          "└  ↑/↓ to navigate · Space to select · Enter to " + (sync ? "continue" : "review"),
+        ]
+          .filter(Boolean)
+          .join("\n");
+      },
+    });
+    // Space toggles the first match, even before an arrow key has been pressed.
     prompt.isNavigating = true;
-  });
-  const paths = answer(await prompt.prompt());
-  return Array.isArray(paths) ? paths : [];
+    prompt.on("key", () => {
+      prompt.isNavigating = true;
+    });
+    const paths = answer(await prompt.prompt());
+    if (!Array.isArray(paths)) return [];
+    if (!sync || !hidden.length || (await confirmHidden(sync, hidden))) return paths;
+    initial = paths;
+  }
 }
 
 function show(action: Action, out: Output, detail: boolean) {
@@ -117,7 +132,7 @@ function show(action: Action, out: Output, detail: boolean) {
 
 async function decision(question: string, choices: string[]) {
   const value = await choose(question, ["Cancel", ...choices]);
-  if (value === "Cancel") throw new Error("Cancelled. No changes made.");
+  if (value === "Cancel") throw new Declined("Cancelled. No changes made.");
   return value;
 }
 

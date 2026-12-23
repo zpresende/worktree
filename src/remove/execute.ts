@@ -4,7 +4,7 @@ import { setImmediate } from "node:timers/promises";
 import { styleText } from "node:util";
 import { type Values } from "../new/naming";
 import { type Output, visible } from "../new/output";
-import { Cancelled } from "../prompts/setup";
+import { Cancelled } from "../prompts/navigation";
 import { forgetAfterRemoval } from "../open/history";
 import { git, type Repository } from "../utils/git";
 import {

@@ -1,12 +1,28 @@
-import * as p from "@clack/prompts";
-import { git } from "../utils/git";
+import { configName, git } from "../utils/git";
 import { directoryEditor } from "../utils/editor";
 import { interactive, Output, visible } from "../new/output";
-import { answer, Cancelled } from "../prompts/setup";
+import { answer, Cancelled, checklist } from "../prompts/navigation";
 import { choose, commandList } from "../prompts/new";
+import { loadConfiguration, mergeSettings, projectAtRevision } from "../config/resolve";
 import { commandTrust } from "../config/trust";
 import { list, message, type Options, type Plan } from "./plan";
 import { Approvals, postSync, repair, steps, StopSync } from "./commands";
+
+function previewSettings(plan: Plan, out: Output) {
+  const { tree, commit, fastForward, repo } = plan;
+  const common = fastForward ? tree.head : git(tree.path, ["merge-base", tree.head, commit]);
+  const changed = (ref: string) =>
+    git(tree.path, ["diff", "--name-only", common, ref, "--", configName]);
+  if (!changed(commit)) return plan.settings;
+  if (!fastForward && changed(tree.head)) {
+    out.warn(
+      "Both branches changed .worktree.json. Command estimates use current settings and may change after sync.",
+    );
+    return plan.settings;
+  }
+  const project = projectAtRevision(repo.main, commit);
+  return mergeSettings(loadConfiguration(undefined, true).global, project);
+}
 
 export function preview(plan: Plan, opts: Options, out: Output) {
   const { tree, base, remote, incoming, strategy, fastForward } = plan;
@@ -27,7 +43,11 @@ export function preview(plan: Plan, opts: Options, out: Output) {
   }
   if (plan.published && !opts.allowPublishedRebase)
     out.line("│  Published commits · Rebase approval required");
-  const { commands, custom, dependencies } = steps(plan, opts, out);
+  const { commands, custom, dependencies } = steps(
+    { ...plan, settings: previewSettings(plan, out) },
+    opts,
+    out,
+  );
   out.line("│  Dependencies    " + (dependencies ? "Changes detected" : "No changes detected"));
   out.line("│  Post-sync       " + custom + " command" + (custom === 1 ? "" : "s"));
   if (commands.length) {
@@ -91,7 +111,7 @@ export async function offerEditor(plans: Plan[], out: Output) {
         ? [choices[0]!.tree.path]
         : []
       : answer(
-          await p.multiselect({
+          await checklist({
             message: "Which worktrees would you like to open to resolve conflicts?",
             options: choices.map(({ tree }) => ({ value: tree.path, label: tree.branch })),
             required: false,

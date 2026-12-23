@@ -1,9 +1,9 @@
+import { Cancelled, Declined } from "../prompts/navigation";
 import { branches } from "../add/branches";
-import { prUrl, remoteRepo, recorded, reviewSettings } from "../add/review";
+import { prUrl, remoteRepo, resolveReview } from "../add/review";
 import { type Values, UsageError } from "../new/naming";
 import { interactive, visible } from "../new/output";
 import { choose } from "../prompts/new";
-import { Cancelled } from "../prompts/setup";
 import { branchMatcher } from "../prompts/targets";
 import { registrations, type Tree } from "../remove/inspect";
 import type { Repository } from "../utils/git";
@@ -30,7 +30,7 @@ async function offer(
   let request: Creation;
   if (pr) {
     const url = prUrl(input);
-    const previous = recorded(repo.main, "pr/" + pr);
+    const previous = resolveReview(repo.main, pr, url?.url).review;
     const sources = remotes
       .map((remote) => ({ remote, repo: remoteRepo(repo.main, remote) }))
       .filter(
@@ -79,8 +79,7 @@ async function offer(
   const question = pr
     ? "Would you like to create a review worktree?"
     : "Would you like to create a worktree for this branch?";
-  if ((await choose(question, ["Create and open", "Cancel"])) === "Cancel")
-    throw new Error("Cancelled.");
+  if ((await choose(question, ["Create and open", "Cancel"])) === "Cancel") throw new Declined();
   return request;
 }
 
@@ -118,7 +117,7 @@ export async function select(
     pick(repo, trees, multiple, preview, initial);
   const inputs = opts.main ? ["--main"] : opts.pr ? ["PR #" + opts.pr] : args;
   if (!inputs.length) {
-    if (!ask) throw new Error("Supply an explicit target outside an interactive terminal.");
+    if (!ask) throw new UsageError("Supply an explicit target outside an interactive terminal.");
     return { targets: await picker(!!opts.multiple), skipped: 0 };
   }
   const selected = new Map<string, Target>();
@@ -137,15 +136,14 @@ export async function select(
         (await choose("Would you like to select a worktree?", ["Select a worktree", "Cancel"])) ===
         "Cancel"
       )
-        throw new Error("Cancelled.");
+        throw new Declined();
       return (await picker())[0]!;
     }
     if (opts.main || input === ".")
       choices = trees.filter((t) => t.path === (opts.main ? repo.main : repo.root));
     else if (number) {
-      const records = reviewSettings(repo.main);
-      choices = trees.filter((t) => t.branch && records.get(t.branch)?.get("number") === number);
-      if (!choices.length) choices = trees.filter((t) => t.branch === "pr/" + number);
+      const { branch } = resolveReview(repo.main, number, url?.url);
+      choices = trees.filter((t) => t.branch === branch);
     } else {
       matches = await branchMatcher(input, values, !ask);
       if (!matches) return (await picker())[0]!;
@@ -168,7 +166,7 @@ export async function select(
         (await choose("How would you like to continue?", ["Select another worktree", "Cancel"])) ===
         "Cancel"
       )
-        throw new Error("Cancelled.");
+        throw new Declined();
       return (await picker())[0]!;
     }
     let target: Target;
@@ -195,7 +193,7 @@ export async function select(
         error instanceof UsageError ||
         error instanceof Cancelled ||
         inputs.length === 1 ||
-        (error as Error).message === "Cancelled."
+        error instanceof Declined
       )
         throw error;
       problems.push(visible(input) + " · " + (error as Error).message);
@@ -215,7 +213,7 @@ export async function select(
       "Edit selection",
       "Cancel",
     ]);
-    if (action === "Cancel") throw new Error("Cancelled.");
+    if (action === "Cancel") throw new Declined();
     if (action === "Edit selection") return { targets: await picker(true, targets), skipped: 0 };
   }
   return { targets, skipped: problems.length };

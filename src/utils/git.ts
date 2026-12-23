@@ -11,12 +11,38 @@ import { spawnSync } from "node:child_process";
 
 export const configName = ".worktree.json";
 
+// One CLI invocation runs one command. Read each checkout's effective config
+// separately, including worktree-specific settings and conditional includes.
+let preview: Map<string, ReturnType<typeof filterOverrides>> | undefined;
+
+export function beginPreview() {
+  process.env.GIT_NO_LAZY_FETCH = "1";
+  process.env.GIT_OPTIONAL_LOCKS = "0";
+  preview = new Map();
+}
+
 export function git(cwd: string, args: string[], allowMissing = false) {
+  if (preview) args = [...previewFilters(cwd).args, ...args];
+  return runGit(cwd, args, allowMissing);
+}
+
+function runGit(cwd: string, args: string[], allowMissing = false) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (result.error) throw result.error;
   if (allowMissing && result.status === 1) return "";
   if (result.status !== 0) throw new Error(result.stderr.trim() || `git ${args[0]} failed`);
   return result.stdout.replace(/\n$/, "");
+}
+
+// A nested Git status would run with the submodule's own filter configuration.
+// Check gitlink revisions in previews and leave nested changes to real preflight.
+export function checkoutStatus(path: string, untracked: "no" | "all") {
+  return git(path, [
+    "status",
+    "--porcelain",
+    "--untracked-files=" + untracked,
+    preview ? "--ignore-submodules=dirty" : "--ignore-submodules=none",
+  ]);
 }
 
 export type Repository = { root: string; main: string };
@@ -56,14 +82,15 @@ export function baseBranches(root: string) {
     if (ref === "refs/remotes/origin/HEAD") originHead = target ?? "";
     if (ref && name && !target) branches.set(ref, name);
   }
-  const detected =
+  const remoteBase =
     branches.get(originHead) ??
     branches.get("refs/remotes/origin/develop") ??
     branches.get("refs/remotes/origin/main") ??
-    branches.get("refs/remotes/origin/master") ??
-    (git(root, ["symbolic-ref", "--short", "-q", "HEAD"], true) || "HEAD");
+    branches.get("refs/remotes/origin/master");
+  const detected =
+    remoteBase ?? (git(root, ["symbolic-ref", "--short", "-q", "HEAD"], true) || "HEAD");
   const alternatives = [...branches.values()].filter((name) => name !== detected);
-  return { detected, alternatives, branches };
+  return { detected, remoteBase, alternatives, branches };
 }
 
 export function tracked(root: string) {
@@ -110,7 +137,15 @@ export function ignoreLocally(root: string) {
 // Both Git status and staging may run external filters. Disable each effective
 // driver when inspecting checkouts and previewing commits.
 export function previewFilters(root: string) {
-  const keys = git(
+  const cached = preview?.get(root);
+  if (cached) return cached;
+  const overrides = filterOverrides(root);
+  preview?.set(root, overrides);
+  return overrides;
+}
+
+function filterOverrides(root: string) {
+  const keys = runGit(
     root,
     [
       "config",
@@ -127,7 +162,7 @@ export function previewFilters(root: string) {
       .filter(Boolean)
       .map((key) => key.slice(7, key.lastIndexOf("."))),
   );
-  const args: string[] = [];
+  const args = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
   for (const name of drivers) {
     if (name.includes("=") || name.includes("\ufffd"))
       throw new Error("Cannot safely disable a Git filter for this preview.");

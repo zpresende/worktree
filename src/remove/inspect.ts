@@ -1,6 +1,8 @@
-import { recorded, remoteRepo } from "../add/review";
+import { checkedIndex, checkRemovalContents } from "../utils/safety";
+import { worktreeRoot } from "../config/directory";
+import { resolveReview, reviewSettings } from "../add/review";
 import { createHash } from "node:crypto";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import type { Values } from "../new/naming";
 import { inspect, startingPoint } from "../new/repository";
@@ -46,10 +48,7 @@ export function inside(root: string, path: string) {
 
 export function snapshot(repo: Repository, values: Values) {
   const trees = registrations(repo.main);
-  const root = resolve(
-    repo.main,
-    values.worktreeDirectory.replaceAll("{repo}", () => basename(repo.main)),
-  );
+  const root = worktreeRoot(repo.main, values.worktreeDirectory);
   const state = inspect(repo);
   const base = startingPoint(repo, state, values.baseBranch, false);
   const baseRef = base.ref === "HEAD" ? trees[0]?.head : base.ref;
@@ -62,7 +61,16 @@ export function snapshot(repo: Repository, values: Values) {
   const common = realpathSync(
     git(repo.main, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
   );
-  return { repo, trees, root, baseRef, protectedBranch, common, state };
+  return {
+    repo,
+    trees,
+    root,
+    baseRef,
+    protectedBranch,
+    common,
+    state,
+    reviews: reviewSettings(repo.main),
+  };
 }
 export type Snapshot = ReturnType<typeof snapshot>;
 
@@ -131,14 +139,10 @@ function identity(ctx: Snapshot, tree: Tree) {
 
 function workingFiles(path: string) {
   // Include staged object IDs and file metadata so an edit invalidates an earlier approval.
-  const index = git(path, ["ls-files", "-v", "--stage", "-z"]);
+  const index = checkedIndex(path);
   for (const row of index.split("\0")) {
     if (/^.\s160000 /.test(row))
       throw new Error("Contains submodules. Handle this worktree manually.");
-    if (/^[a-zS]/.test(row))
-      throw new Error(
-        "Some tracked files are excluded from status checks. Inspect the index manually.",
-      );
     if (/^.\s\d+ \w+ [123]\t/.test(row))
       throw new Error("Unresolved conflicts. Resolve them before removal.");
   }
@@ -212,19 +216,13 @@ export function history(ctx: Snapshot, tree: Tree) {
   }
   // Only discount history that was actually checked out for this PR.
   let review;
-  if (branch && /^pr\/[1-9]\d*$/.test(branch)) {
-    try {
-      const record = recorded(ctx.repo.main, branch);
-      if (
-        record &&
-        ctx.state.remotes.includes(record.remote) &&
-        "https://" + remoteRepo(ctx.repo.main, record.remote) + "/pull/" + record.number ===
-          record.url
-      )
-        review = record;
-    } catch {
-      /* Missing or inconsistent metadata grants no exception. */
-    }
+  if (branch && ctx.reviews.has(branch)) {
+    const number = ctx.reviews.get(branch)?.get("number");
+    if (!number) throw new Error("Incomplete PR review metadata. Inspect local Git settings.");
+    const owner = resolveReview(ctx.repo.main, number, undefined, ctx.reviews);
+    if (owner.branch !== branch || !owner.review)
+      throw new Error("Inconsistent PR review metadata. Inspect local Git settings.");
+    review = owner.review;
   }
   const reviewed =
     review &&
@@ -265,6 +263,7 @@ export function history(ctx: Snapshot, tree: Tree) {
 export function assess(ctx: Snapshot, tree: Tree) {
   const id = identity(ctx, tree);
   const files = workingFiles(tree.path);
+  checkRemovalContents(tree.path);
   const { refs, ...info } = history(ctx, tree);
   const stamp = JSON.stringify([id, tree, files.digest, info, ctx.baseRef, ctx.root]);
   return { tree, ...files, ...info, refs, stamp };

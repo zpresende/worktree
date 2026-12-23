@@ -143,7 +143,7 @@ test("target settings override personal setup, partial selection runs in order w
   await terminal(
     ["add", "example", "--no-open"],
     [
-      [trust, down.repeat(2) + enter],
+      [trust, "\x1b[A" + enter],
       ["Which commands should run?", " " + enter],
     ],
   );
@@ -171,7 +171,7 @@ test("external PR actions start unchecked and approval is revision-specific", as
     state: "OPEN",
     title: "Search",
   });
-  await terminal(["add", "--pr", "456", "--no-open"], [[trust, enter]]);
+  await terminal(["add", "--pr", "456", "--no-open"], [[trust, down.repeat(2) + enter]]);
   expect(existsSync(join(trees, "pr/456/ran"))).toBeTrue();
 });
 
@@ -255,8 +255,8 @@ test("failed setup retains the checked-out branch, path-only mode prints nothing
   await terminal(
     ["add", "topic", "--no-open"],
     [
-      [trust, enter],
-      ["How would you like to continue?", down.repeat(2) + enter],
+      [trust, down.repeat(2) + enter],
+      ["How would you like to continue?", enter],
     ],
     3,
   );
@@ -384,4 +384,50 @@ test("remote tracking rejects excluded and ambiguous mappings before creating a 
   expect(git("rev-parse", "--symbolic-full-name", branch + "@{u}")).toBe(
     "refs/remotes/origin/" + branch,
   );
+});
+
+test("actionable errors for repositories without remotes or ticket settings", () => {
+  expect(run(["add", "--remote", "origin", "topic"], 2).stderr).toContain(
+    "No Git remotes are configured",
+  );
+  for (const command of ["add", "remove", "sync", "open"]) {
+    const { stderr } = run([command, "123", "--dry-run"], 2);
+    expect(stderr).toContain("ACME-123");
+    expect(stderr).not.toContain("no-ticket");
+  }
+});
+test("Escape from branch review returns to the branch picker", async () => {
+  git("branch", "alpha");
+  git("branch", "beta");
+  const picker = "Which branch would you like to check out?";
+  const review = "Continue with this worktree?";
+  await terminal(
+    ["add", "--no-open"],
+    [
+      [picker, enter],
+      [review, "\x1b"],
+      [picker, down + enter],
+      [review, enter],
+    ],
+  );
+  expect(existsSync(join(trees, "alpha"))).toBeFalse();
+  expect(existsSync(join(trees, "beta/.git"))).toBeTrue();
+});
+
+test("Escape from setup approval returns to checkout review without applying changes", async () => {
+  config({ postCreateCommands: ["touch ran"] });
+  git("add", ".worktree.json");
+  git("commit", "-qm", "setup");
+  git("branch", "example");
+  const review = "Continue with this worktree?";
+  await terminal(
+    ["add", "-i", "example", "--no-open"],
+    [
+      [review, enter],
+      [trust, "\x1b"],
+      [review, down + enter],
+    ],
+    1,
+  );
+  expect(existsSync(join(trees, "example"))).toBeFalse();
 });

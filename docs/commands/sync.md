@@ -60,7 +60,7 @@ Resolve missing or ambiguous explicit targets before fetching or updating anythi
 │  ↑/↓ to navigate · Space to select · Enter to confirm
 ```
 
-Disable known unsafe entries and show the reason. Space toggles eligible entries. Enter confirms the selection. If no eligible entries remain, explain why. Never expand an empty selection to all worktrees.
+Disable known unsafe entries and show the reason. Space toggles eligible entries. Show the count and names of selected worktrees hidden by search. Enter asks for confirmation if any are hidden, with **Review selection** selected. Enter or Escape there clears the search and keeps the selected worktrees. If no eligible entries remain, explain why. Never expand an empty selection to all worktrees.
 
 ## 2. Base branches and fetching
 
@@ -123,6 +123,8 @@ Inspect each worktree's own state before fetching and immediately before updatin
 | Untracked or ignored files                                              | Allow only when the operation will preserve them. Block potential overwrites, including file and directory collisions. |
 | Merge, rebase, cherry-pick, revert or bisect in progress                | Block. Identify the operation and give the applicable Git recovery instructions.                                       |
 | Detached HEAD, locked registration or missing worktree                  | Block and identify the reason. Never unlock, prune or recreate automatically.                                          |
+
+Check for hidden index entries with `git ls-files -v`. Stop on `assume-unchanged` or `skip-worktree`. Treat nested repositories as protected directories when checking incoming files, including intermediate paths during a rebase. Apply the same checks to previews and checkout updates.
 
 Do not let Git preferences enable automatic stashing, update other branches during a rebase or override the requested strategy. Never discard changes, reset a branch, switch to another branch or abort an existing operation. A Git operation can leave the affected checkout in conflict for manual recovery.
 
@@ -235,17 +237,19 @@ Reuse the [approval model for worktree creation](new.md#before-creation) with se
 │  pnpm install --frozen-lockfile
 │  pnpm run generate
 │
-│  ● Run once
-│  ○ Always trust these commands for this project
-│  ○ Skip commands
+│  ○ Allow for this sync
+│  ○ Always allow for this project
+│  ● Skip commands
 │  ○ Cancel
 ```
 
-Explain that installing dependencies may execute project code. Request approval at the point the exact list is known, including for automatic repair during conflicts. Group identical requests for the same repository and purpose within one run. **Run once** lasts only for this invocation. **Skip commands** deliberately omits the displayed steps. Skipping conflict repair leaves the conflict unresolved. **Cancel** stops remaining work and reports any Git changes already made.
+Recheck the worktree registration, branch, revision and applicable commands after approval. If any change during the prompt, stop before executing the commands or saving trust. Preserve completed Git changes and explain what needs manual review.
+
+Explain that installing dependencies may execute project code. Request approval at the point the exact list is known, including for automatic repair during conflicts. Group identical requests for the same repository and purpose within one run. Explain the scope before prompting. **Allow for this sync** lasts only for this invocation. Default to **Skip commands**. **Skip commands** deliberately omits the displayed steps. Skipping conflict repair leaves the conflict unresolved. **Cancel** stops remaining work and reports any Git changes already made.
 
 ### Handle failures
 
-Hide routine subprocess output unless `--verbose` is active. On failure, show the command and its output. Offer **Retry failed command**, **Skip failed command** or **Stop remaining commands**. Retry only the failed step and warn that a retry can repeat side effects. Preserve completed steps. Skip dependent commands by default when installation fails.
+Hide routine subprocess output unless `--verbose` is active. On failure, show the command and its output. Offer **Retry failed command**, **Skip failed command** or **Stop remaining commands**. Default to stopping. Before offering a retry, warn that repeating the failed step can repeat side effects. Preserve completed steps. Skip dependent commands by default when installation fails.
 
 A successful retry clears the failure. Skipping a failed step, missing a required executable or leaving required commands unapproved makes setup incomplete. Keep the updated branch and provide the directory and outstanding steps. Continue independent targets. Never roll back a successful Git update because a later command failed.
 
@@ -400,7 +404,7 @@ After a successful update, suggest a push only when there are commits to publish
 └  Preview based on cached remote references.
 ```
 
-Show the plan per target, including blockers, pending approvals and any uncertainty about missing or stale refs. A picker may collect targets. Do not fetch, change files or refs, execute commands, request or persist trust, or open editors. The incoming count uses the cached base. Dependency changes and commands are estimates until Git produces the final checkout. Never promise a conflict-free result.
+Show the plan per target, including blockers, pending approvals and any uncertainty about missing or stale refs. A picker may collect targets. Do not fetch, change files or refs, execute commands, request or persist trust, or open editors. The incoming count uses the cached base. When only the incoming side changed `.worktree.json`, preview post-sync steps using that revision, including file deletion and personal fallback. If both sides changed the file, warn that the estimate uses current settings. Read the resulting checkout again before requesting approval. Dependency changes and commands are estimates until Git produces the final checkout. Never promise a conflict-free result.
 
 ### Automation and exits
 
