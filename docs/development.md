@@ -1,0 +1,31 @@
+# Development and verification
+
+Start with the [source checkout](installation.md#run-from-source). Before pushing, run the checks and both test suites from the Worktree repository.
+
+```sh
+bun run check
+bun test
+bun run test:compiled
+```
+
+`bun run check` runs Oxlint, Oxfmt and TypeScript's type checker without changing files. Use `bun run lint:fix` for automatic lint fixes and `bun run format` to apply formatting.
+
+The documentation tests check local links, configuration examples and documented commands against CLI help. Run them separately with `bun test ./tests/docs.test.ts`.
+
+The integration tests drive the CLI through a Bun pseudoterminal with a temporary home directory, disposable Git repositories and a stand-in editor. `test:compiled` builds the executable and runs the same suite against it.
+
+Run `bun run test:platform` to include a native smoke test of all eight commands. The first build downloads the pinned Bun runtime archive from npm, verifies its SHA-512 digest and caches it under `dist/.runtimes`. Builds require `tar` and, on macOS, the Xcode command line tools.
+
+Run `bun run build:release` on macOS to build and verify all four targets. Follow the [compatibility checklist](compatibility.md) to test each binary on its target platform before distribution.
+
+CI runs these checks on macOS and Linux, each on ARM64 and x64, with a separate Git 2.45.0 job. To rehearse a release without publishing it, select **Actions → Release → Run workflow**. See the [release guide](compatibility.md#github-actions) for tag checks, tap credentials and recovery.
+
+## Command specifications
+
+The [command guides](../README.md#commands) explain everyday usage. The technical specifications document Git operations, edge cases and acceptance checks.
+
+[New](specifications/new.md) · [Add](specifications/add.md) · [Open](specifications/open.md) · [Sync](specifications/sync.md) · [Commit](specifications/commit.md) · [Remove](specifications/remove.md)
+
+## Versioning
+
+Before v1.0.0, new commands, features and breaking changes increment the minor version. Bug fixes and small refinements increment the patch version. Each version has an annotated Git tag such as `v0.2.0` and an entry in the [changelog](../CHANGELOG.md).

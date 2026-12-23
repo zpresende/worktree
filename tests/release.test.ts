@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { releaseNotes } from "../scripts/release-notes";
 import { packageRelease, targets } from "../scripts/release";
 
 let staging: string;
@@ -47,4 +48,20 @@ test("the license travels with the CLI", () => {
   const result = Bun.spawnSync([cli, "--license"], { cwd: staging });
   expect(result.exitCode).toBe(0);
   expect(result.stdout.toString()).toBe(readFileSync(join(root, "LICENSE"), "utf8"));
+});
+
+test("release notes select the latest matching section and exclude drafts and older entries", () => {
+  const section = "## [1.0.0](https://example.com) · 2026-12-23\n\n### Added\n\n- Ship Worktree.\n";
+  const log =
+    "## Unreleased\n\n- Future work.\n\n" + section + "\n## [0.8.0](previous)\n\n- Old.\n";
+  expect(releaseNotes("v1.0.0", "1.0.0", log)).toBe("### Added\n\n- Ship Worktree.");
+  for (const tag of ["1.0.0", "v1.0.1", "v1.0.0-rc.1", "v01.0.0"]) {
+    expect(() => releaseNotes(tag, "1.0.0", log)).toThrow("stable release tag");
+  }
+  expect(() => releaseNotes("v0.8.0", "0.8.0", log)).toThrow("latest changelog entry");
+  expect(() => releaseNotes("v1.0.0", "1.0.0", log + section)).toThrow("uniquely");
+  expect(() => releaseNotes("v1.0.0", "1.0.0", "## Unreleased\n")).toThrow("uniquely");
+  expect(() => releaseNotes("v1.0.0", "1.0.0", "## [1.0.0](link)\n\n### Added\n")).toThrow(
+    "Missing release notes",
+  );
 });

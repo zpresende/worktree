@@ -57,3 +57,37 @@ Before publication, use a disposable Homebrew prefix with a separate home, cache
 - Test a fresh installation with `brew install zpresende/tap/worktree`. Verify that setup is optional and Git 2.45 or later is available for repository commands. Bun and Node.js are unnecessary on the target machine.
 
 After v1.0.0 ships, the same install, upgrade and uninstall commands will work against the public tap. Worktree never needs a shell alias or a link in `~/.local/bin`.
+
+## GitHub Actions
+
+[CI](../.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual requests. The [release workflow](../.github/workflows/release.yml) calls the same checks before packaging. The four native jobs run independently. A fifth job builds checksum-pinned Git 2.45.0 on Linux x64 and runs the same suite. Superseded CI runs can be cancelled. Tag releases are serialized.
+
+### One-time setup
+
+1. Create a GitHub App with **Contents → Read and write** repository permission, install it only on `zpresende/homebrew-tap` and allow it to update the tap's `main` branch. The bot commits only `Formula/worktree.rb`.
+2. In `zpresende/worktree`, create a **homebrew** Actions environment. Restrict its deployment rules to release tags matching `v*`. Set the environment variable `HOMEBREW_APP_CLIENT_ID` to the app's client ID and store the app's PEM private key as the environment secret `HOMEBREW_APP_PRIVATE_KEY`.
+3. Restrict creation, modification and deletion of `v*` tags to trusted maintainers. Only the release publication job requests write access to the Worktree repository. The tap job creates a short-lived token scoped to the tap after verifying the published downloads.
+
+### Dry run
+
+Select **Actions → Release → Run workflow** and choose a branch with a matching package version and changelog entry. A manual run against a tag also validates the tag. Manual runs cannot publish, access the Homebrew environment or update the tap.
+
+The workflow builds once on macOS, then verifies each archive on its native runner with no Bun setup. The macOS ARM64 runner also installs and tests the generated formula using local downloads. Inspect the run's `worktree-release-*` artifact for the archives, checksums, release notes and formula. Validate macOS 13 and real desktop editors separately from the hosted matrix.
+
+### Publish a stable release
+
+1. Set the version in `package.json` and move the release notes into the newest linked version section in `CHANGELOG.md`. Follow the existing heading format and include at least one bullet. Merge the changes into `main` and run the rehearsal.
+2. On the tested commit, create and push an annotated tag. For example, the following commands **publish v1.0.0** once validation succeeds.
+
+   ```sh
+   git tag -a v1.0.0 -m "Worktree v1.0.0"
+   git push origin v1.0.0
+   ```
+
+3. Confirm that GitHub has the four archives and the checksum file, then check the new commit in the tap. The workflow rechecks the tag's commit before publishing. It downloads the published assets and compares them byte for byte with the tested build before updating the formula.
+
+### Recovery
+
+If a check fails before publication, inspect the failed job and retry transient failures. If a release or partial draft already exists, inspect it before taking further action. The workflow never replaces a published release.
+
+If the download check or tap update fails after publication, correct the cause and choose **Re-run failed jobs** on the original release run while its artifact is available (up to 30 days). This repeats verification and the tap update using the original files. It skips the successful build and publication jobs. An identical formula succeeds without a commit. A newer version, a conflicting formula for the same version or a concurrent push stops the update. Never move a published tag to retry the tap.

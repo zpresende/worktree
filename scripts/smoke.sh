@@ -1,10 +1,14 @@
 #!/bin/sh
 # Run a native binary by absolute path in a disposable repository. No Bun needed.
 set -eu
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/worktree-smoke.XXXXXXXX")
+scratch=$(cd "$scratch" && pwd -P)
+trap 'rm -rf -- "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
 case ${1:-} in
   "") cli="$root/dist/worktree" ;;
-  --release)
+  --release|--archive)
     case $(uname -sm) in
       "Darwin arm64") target=darwin-arm64 ;;
       "Darwin x86_64") target=darwin-x64 ;;
@@ -12,16 +16,24 @@ case ${1:-} in
       "Linux x86_64") target=linux-x64 ;;
       *) echo "Unsupported platform: $(uname -sm)" >&2; exit 1 ;;
     esac
-    cli="$root/dist/worktree-$target"
+    if [ "$1" = --archive ]; then
+      cli="$scratch/worktree"
+      gzip -dc "$root/dist/release/worktree-$target.gz" > "$cli"
+      chmod 755 "$cli"
+      case "$target" in darwin-*) codesign --verify --strict "$cli" ;; esac
+      expected=$(sed -n 's/^  version "\(.*\)"$/\1/p' "$root/dist/worktree.rb")
+      test -n "$expected" && test "$("$cli" --version)" = "$expected" || {
+        echo "Unexpected release version for $target" >&2
+        exit 1
+      }
+    else
+      cli="$root/dist/worktree-$target"
+    fi
     ;;
   /*) cli=$1 ;;
   *) cli="$PWD/$1" ;;
 esac
 test -x "$cli" || { echo "Missing executable: $cli" >&2; exit 1; }
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/worktree-smoke.XXXXXXXX")
-scratch=$(cd "$scratch" && pwd -P)
-trap 'rm -rf -- "$scratch"' EXIT
-trap 'exit 1' HUP INT TERM
 mkdir "$scratch/home" "$scratch/Málaga's shop"
 cd "$scratch/Málaga's shop"
 # Ignore the invoking checkout, editor, Git settings and credentials.
