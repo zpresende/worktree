@@ -18,7 +18,9 @@ Run `bun run test:platform` to include a native smoke test of all eight commands
 
 Run `bun run build:release` on macOS to build and verify all four targets. Follow the [compatibility checklist](compatibility.md) to test each binary on its target platform before distribution.
 
-CI runs these checks on macOS and Linux, each on ARM64 and x64, with a separate Git 2.45.0 job. To rehearse a release without publishing it, select **Actions → Release → Run workflow**. See the [release guide](compatibility.md#github-actions) for tag checks, [updating the tap locally](compatibility.md#update-the-tap-locally) and recovery.
+Every branch push and pull request runs the Linux ARM64, x64 and Git 2.45.0 checks. The weekly CI run also covers Apple Silicon and Intel macOS. To check a branch on both Macs before merging, select **Actions → CI → Run workflow**.
+
+Select **Actions → Release → Run workflow** to rehearse packaging, native tests and Homebrew installation without publishing. See the [release guide](compatibility.md#github-actions) for tag checks, [updating the tap locally](compatibility.md#update-the-tap-locally) and [runner outages](compatibility.md#manual-release-during-a-runner-outage).
 
 ## Command specifications
 

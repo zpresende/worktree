@@ -45,12 +45,14 @@ jobs:
   ci:
     needs: validate
     uses: ./.github/workflows/ci.yml
+    with:
+      linux_only: true
 
   package:
     needs: ci
-    name: Build and package all four targets
+    name: Test Apple Silicon, package all targets and verify Homebrew
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 80
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -62,6 +64,7 @@ jobs:
           bun-version-file: package.json
           no-cache: true
       - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run test:platform
       - run: bun run build:release
       - name: Verify compressed binaries and prepare notes
         shell: bash
@@ -73,6 +76,14 @@ jobs:
           for archive in worktree-*.gz; do
             gzip -dc "$archive" | cmp - "../${archive%.gz}"
           done
+      - name: Test the packaged Apple Silicon binary
+        run: sh scripts/smoke.sh --archive
+      - name: Test the generated Homebrew formula against local archives
+        env:
+          HOSTED_RUNNER: ${{ runner.environment }}
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_ANALYTICS: "1"
+        run: bash scripts/test-formula.sh
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -89,11 +100,11 @@ jobs:
     name: Test release on ${{ matrix.runner }}
     needs: package
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: ${{ matrix.runner == 'macos-15-intel' && 80 || 20 }}
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,13 +119,17 @@ jobs:
         run: |
           (cd dist/release && shasum -a 256 -c checksums.txt)
           sh scripts/smoke.sh --archive
-      - name: Test the generated Homebrew formula against local archives
-        if: matrix.runner == 'macos-15'
-        env:
-          HOSTED_RUNNER: ${{ runner.environment }}
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_ANALYTICS: "1"
-        run: bash scripts/test-formula.sh
+      # Reuse the Intel host after exercising the archive without Bun.
+      - if: matrix.runner == 'macos-15-intel'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - name: Run the Intel macOS test suite
+        if: matrix.runner == 'macos-15-intel'
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run test:platform
 
   publish:
     name: Publish the tested assets

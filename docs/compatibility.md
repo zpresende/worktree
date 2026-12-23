@@ -60,17 +60,23 @@ After updating the public tap, verify installation using the [Homebrew instructi
 
 ## GitHub Actions
 
-[CI](../.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual requests. The [release workflow](../.github/workflows/release.yml) calls the same checks before packaging. The four native jobs run independently. A fifth job builds checksum-pinned Git 2.45.0 on Linux x64 and runs the same suite. Superseded CI runs can be cancelled. Tag releases are serialized.
+| Trigger                                                 | Checks                                                                        |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Branch push or pull request                             | Linux x64 and ARM64, plus Linux x64 with checksum-pinned Git 2.45.0           |
+| Tuesday at 04:23 UTC or **Actions → CI → Run workflow** | All Linux checks plus Apple Silicon and Intel macOS                           |
+| **Actions → Release → Run workflow** or a release tag   | All five platform checks, four native archive tests and Homebrew installation |
+
+[CI](../.github/workflows/ci.yml) cancels superseded runs for the same event and ref. A branch push cannot cancel a manual Mac check. The [release workflow](../.github/workflows/release.yml) runs its Linux checks first and requests each Mac once. Tag releases are serialized.
 
 ### Release permissions
 
-Restrict creation, modification and deletion of `v*` tags to trusted maintainers. Only the release publication job requests write access to this repository. GitHub Actions never writes to the shared tap. The maintainer who [updates the tap locally](#update-the-tap-locally) needs push access to `zpresende/homebrew-tap`. No GitHub App or tap credentials are needed in Actions.
+Restrict creation, modification and deletion of `v*` tags to trusted maintainers. Only the release publication job requests `contents: write`. The [macOS retry workflow](../.github/workflows/retry-macos.yml) uses `checks: read` and `actions: write` to inspect annotations and request one retry. It never checks out code or downloads artifacts. GitHub Actions never writes to the shared tap. The maintainer who [updates the tap locally](#update-the-tap-locally) needs push access to `zpresende/homebrew-tap`. No GitHub App or tap credentials are needed in Actions.
 
 ### Dry run
 
 Select **Actions → Release → Run workflow** and choose a branch with a matching package version and changelog entry. A manual run against a tag also validates the tag. Manual runs stop after the native tests. They cannot publish a release or produce the separate formula artifact for the tap.
 
-The workflow builds once on macOS, then verifies each archive on its native runner with no Bun setup. The macOS ARM64 runner also installs and tests the generated formula using local downloads. Inspect the run's `worktree-release-*` artifact for the archives, checksums, release notes and formula. Validate macOS 13 and real desktop editors separately from the hosted matrix.
+The Apple Silicon job runs the full suite, builds all four archives, tests its native archive and verifies the generated formula using local downloads before uploading the build. Linux and Intel macOS test their native archives before any Bun setup. The same Intel job then runs the full suite. Inspect the run's `worktree-release-*` artifact for the archives, checksums, release notes and formula. Validate macOS 13 and real desktop editors separately from the hosted matrix.
 
 ### Publish a stable release
 
@@ -110,8 +116,40 @@ git -C tap commit -m "Publish Worktree $tag" -- Formula/worktree.rb &&
 
 ### Recovery
 
-If a check fails before publication, inspect the failed job and retry transient failures. If a release or partial draft already exists, inspect it before taking further action. The workflow never replaces a published release.
+The retry workflow acts only on a failed first attempt where every unsuccessful, non-skipped job was a Mac that never received a runner, executed zero steps and has GitHub's runner acquisition error. It retries the affected job or jobs and their dependents once. A capacity warning alone is insufficient. Test failures, execution timeouts, manual cancellations and later attempts require review. Check the original run before requesting another attempt.
 
 If download verification or formula upload fails after publication, correct the cause and choose **Re-run failed jobs** on the original release run while its build artifact is available (up to 30 days). Use the successful attempt's summary. Never move a published tag to retry verification.
+
+### Manual release during a runner outage
+
+Use this procedure only when a maintainer approves manual publication for a specific tag after confirming a runner shortage. Stop for any failing test, incomplete native coverage, mismatched digest or existing release or draft.
+
+1. Let the single retry finish or cancel the pending release and confirm it has stopped. Check for a queued retry and cancel it too. Set `tag` to the intended version including the leading `v`. Confirm the remote annotated tag resolves to the intended commit on `main`. Keep the tag in place.
+2. Keep the notes, formula and archives from one build together. Choose one source.
+
+   - **Existing build.** Select a trusted Release run for that exact commit. Verify the run ID, commit, artifact ID and SHA-256 digest on GitHub. Download its `worktree-release-*` ZIP, verify the ZIP against that digest and extract it into an empty directory.
+   - **Local build.** If packaging never started, use a clean, disposable Mac checkout at the verified tag. Run `bun install --frozen-lockfile --ignore-scripts`, [package and verify the release](#package-and-verify-a-release) and run `bun scripts/release-notes.ts "$tag" > dist/notes.md`. Use `dist/` as the build directory. This new build needs fresh native archive and Homebrew tests.
+
+3. Check all four archive hashes against `release/checksums.txt`. Compare `notes.md` with `bun scripts/release-notes.ts "$tag"` from the tagged checkout. Check the formula version, URLs and hashes. Confirm the full platform suites passed for the commit and the four native tests passed for these exact archives. For missing checks, use a clean checkout on each affected architecture, install the locked dependencies, run `bun run test:platform`, copy the build into `dist/` and run `sh scripts/smoke.sh --archive`. Complete any missing [Homebrew tests](#verify-the-homebrew-formula) in a disposable prefix. Record the results.
+4. From the build directory, create a draft. Inspect its five asset names, sizes and SHA-256 digests against the local files, including the checksum file itself.
+
+   ```sh
+   repo=zpresende/worktree
+   gh release create "$tag" --repo "$repo" --verify-tag --draft \
+     --title "Worktree $tag" --notes-file notes.md release/checksums.txt release/worktree-*.gz
+   gh release view "$tag" --repo "$repo" --json assets,isDraft,tagName
+   shasum -a 256 release/checksums.txt release/worktree-*.gz
+   ```
+
+5. After verifying the draft and rechecking the remote tag, publish and verify the downloads.
+
+   ```sh
+   gh release edit "$tag" --repo "$repo" --draft=false --latest &&
+     gh release download "$tag" --repo "$repo" --dir published &&
+     diff -qr release published &&
+     (cd published && shasum -a 256 -c checksums.txt)
+   ```
+
+6. Only after every comparison passes, [update the tap locally](#update-the-tap-locally) using the build's `worktree.rb` in place of the separate formula artifact. Record the release URL and tap commit. Do not rerun the publishing workflow after a manual release.
 
 If the tap push is rejected, repeat the local review from a fresh clone of the latest tap. Keep the verified formula and the GitHub release intact. Never force-push the shared tap.
