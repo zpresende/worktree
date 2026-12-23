@@ -2,6 +2,7 @@
   "name": "worktree",
   "version": "0.8.0",
   "description": "A CLI for creating and managing Git worktrees with configurable workflows, editor integration and project-specific preferences.",
+  "license": "MIT",
   "private": true,
   "packageManager": "bun@1.4.3",
   "type": "module",

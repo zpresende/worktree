@@ -6,6 +6,7 @@ import { registerSync } from "./commands/sync";
 import { registerNew } from "./commands/new";
 import { registerRemove } from "./commands/remove";
 import { Command } from "commander";
+import license from "../LICENSE" with { type: "text" };
 import { version } from "../package.json";
 import { config } from "./commands/config";
 import { setup } from "./commands/setup";
@@ -18,6 +19,11 @@ isolateGitEnvironment();
 const program = new Command()
   .name("worktree")
   .version(version)
+  .option("--license", "Show the Worktree license")
+  .on("option:license", () => {
+    process.stdout.write(license);
+    process.exit(0);
+  })
   .configureOutput({
     outputError: (message, write) => write(diagnostic(message.replace(/^error: /, ""))),
   })

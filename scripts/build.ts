@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { packageManager } from "../package.json";
+import { packageManager, version as cliVersion } from "../package.json";
+import { packageRelease, targets, type Target } from "./release";
 
 // SHA-512 digests of the published @oven/bun-* npm archives, in base64.
 const version = "1.4.3";
@@ -13,8 +14,7 @@ const runtimes = {
     "ylogDFxDD+aRKO0TJauwDzCWM+rULvc85gRNZQ9CnY6rm2BU4GC2XUDi20bh67CIuB4Wt/0PL1xpsJ2hqplMww==",
   "linux-x64":
     "RArgnpjeXjaGzjp5h7Rs89cUYJutO8IyqR3itE8OBaBzEt8KNm2jp/YozxBHq4eFovwrQLryeSwTAcmiT+zcoA==",
-};
-type Target = keyof typeof runtimes;
+} satisfies Record<Target, string>;
 const host = `${process.platform}-${process.arch}` as Target;
 const release = process.argv.includes("--release");
 if (packageManager !== "bun@" + version || Bun.version !== version)
@@ -102,8 +102,14 @@ async function build(target: Target) {
 
 try {
   const outputs: string[] = [];
-  for (const target of release ? (Object.keys(runtimes) as Target[]) : [host])
-    outputs.push(await build(target));
+  for (const target of release ? targets : [host]) outputs.push(await build(target));
+  if (release) {
+    if (run(join(scratch, "worktree-" + host), "--version").trim() !== cliVersion)
+      throw new Error("Release binary version does not match package.json");
+    console.log("Packaging Worktree " + cliVersion);
+    outputs.push(...(await packageRelease(scratch, cliVersion)));
+    mkdirSync(join(dist, "release"), { recursive: true });
+  }
   for (const output of outputs) renameSync(join(scratch, output), join(dist, output));
 } finally {
   rmSync(scratch, { recursive: true, force: true });

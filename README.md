@@ -6,6 +6,8 @@ Worktree is a command-line tool for managing Git worktrees and committing change
 
 ## Getting started
 
+Homebrew installation is planned for v1.0.0 through [zpresende/tap](https://github.com/zpresende/homebrew-tap). For now, run Worktree from source or build the standalone executable locally.
+
 Worktree targets macOS 13 or later and glibc-based Linux on ARM64 and x64. Repository commands require **Git 2.45 or later**. The standalone binary includes its runtime. To run from source, use **Bun 1.4.3**, clone the repository and install the locked dependencies.
 
 ```sh
@@ -381,4 +383,6 @@ Before v1.0.0, new commands, features and breaking changes increment the minor v
 | TBD     | `worktree prune` cleans up stale worktree registrations                                    | Proposed              |
 | 1.0.0   | Stable CLI, installation and GitHub Actions on macOS and Linux                             | Planned               |
 
-Future distribution plans include standalone binaries for macOS and Linux on ARM64 and x64 through GitHub Releases, followed by Homebrew support.
+## License
+
+Worktree is available under the [MIT license](LICENSE). Run `worktree --license` to read it offline.
