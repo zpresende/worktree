@@ -588,7 +588,7 @@ test("guided collision recovery can edit, check out and reopen an existing branc
     ...input,
     ["Edit branch details", enter],
     ["What would you like to edit?", down.repeat(2) + enter],
-    ["Branch title", "\x15fresh" + enter],
+    ["feature/taken", "\x15fresh" + enter],
     ["Create this worktree?", enter],
   ]);
   expect(existsSync(join(trees, "feature/fresh/.git"))).toBeTrue();
