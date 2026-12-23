@@ -18,7 +18,7 @@ Run `bun run test:platform` to include a native smoke test of all eight commands
 
 Run `bun run build:release` on macOS to build and verify all four targets. Follow the [compatibility checklist](compatibility.md) to test each binary on its target platform before distribution.
 
-CI runs these checks on macOS and Linux, each on ARM64 and x64, with a separate Git 2.45.0 job. To rehearse a release without publishing it, select **Actions → Release → Run workflow**. See the [release guide](compatibility.md#github-actions) for tag checks, tap credentials and recovery.
+CI runs these checks on macOS and Linux, each on ARM64 and x64, with a separate Git 2.45.0 job. To rehearse a release without publishing it, select **Actions → Release → Run workflow**. See the [release guide](compatibility.md#github-actions) for tag checks, [updating the tap locally](compatibility.md#update-the-tap-locally) and recovery.
 
 ## Command specifications
 
@@ -28,4 +28,4 @@ The [command guides](../README.md#commands) explain everyday usage. The technica
 
 ## Versioning
 
-Before v1.0.0, new commands, features and breaking changes increment the minor version. Bug fixes and small refinements increment the patch version. Each version has an annotated Git tag such as `v0.2.0` and an entry in the [changelog](../CHANGELOG.md).
+Starting with v1.0.0, breaking changes increment the major version, backward-compatible features increment the minor version and backward-compatible fixes increment the patch version. Each release has an annotated Git tag such as `v1.0.0` and an entry in the [changelog](../CHANGELOG.md).

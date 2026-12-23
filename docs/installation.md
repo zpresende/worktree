@@ -37,7 +37,7 @@ The build needs `tar` and, on macOS, the Xcode command line tools. The first bui
 
 ## Homebrew
 
-**Planned for v1.0.0.** Until the [tap](https://github.com/zpresende/homebrew-tap) publishes the formula, use the [source instructions](#run-from-source). Once published, install and verify it with these commands.
+Once the [shared tap](https://github.com/zpresende/homebrew-tap) lists the Worktree formula, install it and check the version with the commands below. If a release has yet to reach the tap, use the [source instructions](#run-from-source).
 
 ```sh
 brew install zpresende/tap/worktree

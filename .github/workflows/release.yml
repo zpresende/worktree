@@ -145,13 +145,12 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Worktree $GITHUB_REF_NAME" --notes-file ../notes.md checksums.txt worktree-*.gz
 
-  tap:
-    name: Verify published downloads and update the Homebrew tap
+  verify:
+    name: Verify published downloads and prepare the Homebrew formula
     needs: [package, publish]
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'zpresende/worktree'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: homebrew
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -165,41 +164,26 @@ jobs:
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir published
           diff -qr dist/release published
           (cd published && sha256sum -c checksums.txt)
-      - id: app
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+          grep -Fxq "  version \"${GITHUB_REF_NAME#v}\"" dist/worktree.rb
+      - name: Save the tested formula for manual publication
+        id: formula
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-          owner: zpresende
-          repositories: homebrew-tap
-          permission-contents: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: zpresende/homebrew-tap
-          ref: main
-          path: tap
-          token: ${{ steps.app.outputs.token }}
-      - name: Commit only the Worktree formula
-        working-directory: tap
-        shell: bash
+          name: homebrew-${{ github.ref_name }}-${{ github.run_attempt }}
+          path: dist/worktree.rb
+          if-no-files-found: error
+          retention-days: 30
+      - name: Link to the manual tap update
+        env:
+          FORMULA_URL: ${{ steps.formula.outputs.artifact-url }}
         run: |
-          file=Formula/worktree.rb
-          test ! -L Formula && test ! -L "$file" || exit 1
-          if cmp -s ../dist/worktree.rb "$file"; then
-            echo "Tap already contains this release."
-            exit 0
-          fi
-          version=${GITHUB_REF_NAME#v}
-          grep -Fxq "  version \"$version\"" ../dist/worktree.rb
-          if [[ -f "$file" ]]; then
-            current=$(sed -nE 's/^  version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' "$file")
-            if [[ -z "$current" || "$current" == "$version" ]] || ! printf '%s\n' "$current" "$version" | sort -VC; then
-              echo "Refusing to overwrite an unknown, identical or newer version." >&2
-              exit 1
-            fi
-          fi
-          cp ../dist/worktree.rb "$file"
-          git add -- "$file"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m "Publish Worktree $version" -- "$file"
-          git push origin HEAD:main
+          {
+            echo "## Homebrew · $GITHUB_REF_NAME"
+            echo "The published archives match the tested build. The tap still needs a local update."
+            echo
+            echo "[Download the verified formula]($FORMULA_URL) · [Update the tap locally]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/compatibility.md#update-the-tap-locally)"
+            echo
+            echo '```sh'
+            echo "gh run download $GITHUB_RUN_ID --repo $GITHUB_REPOSITORY --name homebrew-$GITHUB_REF_NAME-$GITHUB_RUN_ATTEMPT --dir homebrew-$GITHUB_REF_NAME"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

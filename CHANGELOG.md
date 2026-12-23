@@ -1,28 +1,37 @@
 # Changelog
 
-## Unreleased
+## [1.0.0](https://github.com/zpresende/worktree/compare/v0.8.0...v1.0.0) · 2026-12-23
+
+Worktree’s first stable release brings all eight commands to macOS and Linux as standalone executables. Start a branch, review a pull request, sync changes and commit in separate checkouts without interrupting work in your original directory.
+
+### Upgrading from 0.8.0
+
+- Repository commands now require **Git 2.45 or later**. Check your version with `git --version`. Project commands, dependency installation and automatic lockfile repair use `/bin/bash`.
+- Run `worktree config` to check your settings. Worktree validates named base branches, unique branch and commit types, and ticketless labels. It warns when a branch maps to a commit type outside the allowed list.
+- Untrusted commands default to **Skip commands**. After a command fails, Worktree defaults to stopping and warns before retrying.
+- Invalid arguments return exit code `2` with a usage hint. Cancelling setup returns `1`. Running `worktree` without arguments displays help and returns `0`.
+
+### Added
+
+- Standalone downloads and SHA-256 checksums for macOS 13+ and glibc-based Linux on ARM64 and x64. The release build also generates and tests the Homebrew formula for `zpresende/tap/worktree`.
+- A [quick start](https://github.com/zpresende/worktree/blob/v1.0.0/docs/getting-started.md), guides for every command, a configuration reference and troubleshooting advice. All eight commands include examples in `--help`. Use `worktree --license` to read the MIT license offline.
+- When a branch name is taken during guided creation, edit the name, check out the existing branch or open its worktree.
 
 ### Changed
 
-- Show keyboard focus without color, disclose filtered selections and confirm hidden targets before opening or syncing. Escape revisits earlier wizard questions, and cancellations use neutral messages.
-- Skip untrusted commands by default and explain which worktrees a sync approval covers. Warn before retrying failed steps and default to stopping.
-- Offer editing, checkout or opening during guided branch collision recovery.
-- Running `worktree` displays help and exits successfully. All eight commands include examples, and invalid arguments return `2` with a usage hint. Choosing **Cancel** in setup returns `1`.
-- Editor previews distinguish unsupported window options from options that need verification at launch. Configuration reports directory-compatible editors.
-- Validate named bases, unique branch and commit types, and ticketless labels. Warn about commit mappings excluded by the effective type list. Show disabled warnings, unset labels and local base fallback in `worktree config`.
+- Keyboard focus stays visible without color. Escape revisits earlier questions. Pickers disclose hidden selections and let you review them before opening or syncing.
+- Sync explains which worktrees each command approval covers. Previews use incoming settings when only the incoming branch changed the configuration and warn when both sides changed it.
+- Editor previews distinguish unsupported window options from those that require a check at launch. `worktree config` reports editors that can open directories, disabled warnings, unset labels and local base selection.
 
 ### Fixed
 
-- Allow concurrent history writers more time to finish and explain busy or invalid history files.
-- Request a commit type for structured edits to plain-text amendments. Clarify missing remote and ticket settings, blocked removals and partial setup recovery.
-- Isolate Git's repository and index environment for each CLI invocation. Reject hidden index entries when checking changes for commit, sync, checkout updates and removal.
-- Protect nested repositories from removal and incoming changes, including in ignored directories. Keep PR protections in place when a checkout hook fails.
+- Isolate each checkout from inherited Git repository and index variables. Stop when hidden index entries prevent reliable checks before committing, syncing, updating or removing a checkout.
+- Protect nested repositories from removal and incoming changes, including in ignored directories. Skip external Git filters during removal, sync and PR update previews.
 - Recheck checkout identity and commands after approval. Refuse stale remote bases after fetching and report branches left by failed creation.
-- Stop on missing tracked settings before falling back to defaults. Give full ticket IDs priority over shorter ticketless labels during selection, duplicate checks and commit generation.
-- Resolve `~/` and `{repo}` consistently across setup, creation and removal. Reject symlinked directory parents and paths inside `.git`. Detached setup only saves named branches.
-- Respect the selected commit's entire project file for `add` setup commands. Preview incoming sync commands and flag uncertain estimates when both sides changed the configuration.
-- Reject repeated `--pr` flags before acting on a review. PR selectors follow renamed branches and stop on ambiguous ownership.
-- Prevent Git filters from running during removal, sync and PR update previews.
+- Stop when a tracked configuration file is missing. Use the selected commit’s full project file for `worktree add` setup commands. Resolve `~/` and `{repo}` consistently and reject symlinked directory parents and paths inside `.git`.
+- Respect case-only branch collisions on case-insensitive filesystems, including packed branches. Give full ticket IDs priority over shorter ticketless labels. Save only named bases during detached setup.
+- Retain PR safeguards after a checkout hook fails. Reject repeated `--pr` flags, follow renamed review branches and stop when several branches claim the same PR.
+- Allow concurrent history writers more time to finish and explain busy or invalid history files. Ask for a commit type when switching a plain-text amendment to structured editing. Clarify recovery instructions for blocked removals and partial setup.
 
 ## [0.8.0](https://github.com/zpresende/worktree/compare/v0.7.0...v0.8.0) · 2026-12-23
 
