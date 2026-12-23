@@ -1,6 +1,6 @@
 import { checkDirectory, worktreeRoot } from "../config/directory";
 import { leadingTicket } from "../config/tickets";
-import { lstatSync, realpathSync, mkdirSync, rmdirSync } from "node:fs";
+import { statSync, lstatSync, realpathSync, mkdirSync, rmdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { baseBranches, git, type Repository } from "../utils/git";
 import { UsageError } from "./naming";
@@ -113,6 +113,34 @@ export function registered(repo: Repository, branch: string, path: string) {
   });
 }
 
+// Check the filesystem holding the refs, which can differ from the checkout.
+// Comparing existing paths avoids writing a probe during previews.
+export function checkBranchCase(main: string, refs: Iterable<string>, branch: string) {
+  const wanted = "refs/heads/" + branch;
+  const fold = (name: string) => name.normalize("NFC").toLowerCase();
+  const key = fold(wanted);
+  for (const ref of refs) {
+    if (ref === wanted || !ref.startsWith("refs/heads/") || fold(ref) !== key) continue;
+    const common = git(main, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+    const head = statSync(join(common, "HEAD"));
+    const alias = statSync(join(common, "head"), { throwIfNoEntry: false });
+    if (alias && alias.dev === head.dev && alias.ino === head.ino)
+      throw new BranchExists(
+        `Local branch already exists: ${ref.slice("refs/heads/".length)}. Choose a different name on this case-insensitive filesystem.`,
+      );
+  }
+}
+
+// rev-parse can resolve a differently cased loose ref on macOS.
+export function exactBranchTip(main: string, branch: string) {
+  const wanted = "refs/heads/" + branch;
+  const lines = git(main, ["for-each-ref", "--format=%(refname)%09%(objectname)", wanted]);
+  return lines
+    .split("\n")
+    .find((line) => line.startsWith(wanted + "\t"))
+    ?.split("\t")[1];
+}
+
 export function conflicts(
   repo: Repository,
   state: Snapshot,
@@ -143,6 +171,7 @@ export function conflicts(
     throw new DirectoryError("Destination already exists at", path, "Choose a different path.");
   if (state.branches.has("refs/heads/" + branch))
     throw new BranchExists(`Local branch already exists: ${branch}. Choose a different name.`);
+  checkBranchCase(repo.main, state.branches.keys(), branch);
   const duplicate = new Set<string>();
   const exact: string[] = [];
   const ticketPattern = ticket

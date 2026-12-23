@@ -1,3 +1,4 @@
+import { requireGit } from "./utils/requirements";
 import { registerAdd } from "./commands/add";
 import { registerOpen } from "./commands/open";
 import { registerCommit } from "./commands/commit";
@@ -22,6 +23,7 @@ const program = new Command()
   })
   .exitOverride((error) => process.exit(error.exitCode === 0 ? 0 : 2))
   .hook("preAction", (_, command) => {
+    if (!command.opts().global) requireGit();
     if (command.opts().dryRun) beginPreview();
   })
   .description("Manage Git worktrees and commit changes");

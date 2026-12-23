@@ -2,7 +2,13 @@ import { lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { checkoutStatus, git, type Repository } from "../utils/git";
 import { type Output } from "../new/output";
-import { destination, registered, reserve } from "../new/repository";
+import {
+  checkBranchCase,
+  exactBranchTip,
+  destination,
+  registered,
+  reserve,
+} from "../new/repository";
 import { registrations, type Tree } from "../remove/inspect";
 import { checkoutSafety, checkCollisions } from "../sync/plan";
 import { checkTracking } from "./tracking";
@@ -66,6 +72,7 @@ export function guard(
 ) {
   const local = "refs/heads/" + branch;
   function snapshot(current: State) {
+    if (!current.refs.has(local)) checkBranchCase(repo.main, current.refs.keys(), branch);
     const owner = pr && resolveReview(repo.main, pr.number, pr.url);
     if (owner && owner.branch !== branch) throw new Error("PR ownership changed. Review it again.");
     const { path, tree } = locate(repo, branch, directory);
@@ -130,8 +137,7 @@ export async function checkout(
       changed();
     } catch (error) {
       const attached = lstatSync(path, { throwIfNoEntry: false }) && registered(repo, branch, path);
-      const tip =
-        !local && git(repo.main, ["rev-parse", "-q", "--verify", "refs/heads/" + branch], true);
+      const tip = !local && exactBranchTip(repo.main, branch);
       if (attached || tip) changed();
       release();
       if (marked && pr) {

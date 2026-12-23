@@ -546,3 +546,11 @@ test("opening during a slow history write preserves both visits", () => {
   expect(run(["open", "second"]).stderr).not.toContain("history");
   expect(JSON.parse(read(file))).toHaveLength(2);
 });
+
+test("quoted editor commands preserve apostrophes in executable paths and flags", () => {
+  const launcher = join(repo, "test editor");
+  renameSync(env.EDITOR!, launcher);
+  env.VISUAL = `"${launcher}" --name "user's editor"`;
+  run(["open", "--main"]);
+  expect(read(log)).toContain("--name user's editor " + repo);
+});

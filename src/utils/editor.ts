@@ -53,13 +53,42 @@ function appLauncher(id: KnownEditor, registered?: string): Launcher | undefined
   return { command: ["open", "-a", path], name: editors[id], id, cli };
 }
 
+// Parse literal argv only. A quote inside the opposite type of quotes is data.
+// Never evaluate substitutions, variables or other shell expressions.
+export function editorArguments(input: string) {
+  const args: string[] = [];
+  let word = "",
+    quote = "",
+    started = false;
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i]!;
+    if (!quote && /\s/.test(char)) {
+      if (started) args.push(word);
+      started = false;
+      word = "";
+      continue;
+    }
+    started = true;
+    if (char === quote) quote = "";
+    else if (!quote && (char === '"' || char === "'")) quote = char;
+    else if (char === "\\" && quote !== "'") {
+      const next = input[i + 1];
+      if (!next) return [];
+      if (quote && !'\\`"$'.includes(next)) word += char;
+      word += next;
+      i++;
+    } else word += char;
+  }
+  if (quote) return [];
+  if (started) args.push(word);
+  return args;
+}
+
 function environmentEditor(): Launcher | undefined {
   for (const source of ["VISUAL", "EDITOR"]) {
     const preferred = process.env[source];
     if (!preferred?.trim()) continue;
-    // Support quoted paths and flags without evaluating shell expressions.
-    const words = preferred.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
-    const command = words.map((word) => word.replace(/["']/g, ""));
+    const command = editorArguments(preferred);
     const cli = command[0] && Bun.which(command[0]);
     if (!cli || !command[0]) continue;
     const file = basename(command[0]);

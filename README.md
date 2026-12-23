@@ -6,7 +6,7 @@ Worktree is a command-line tool for managing Git worktrees and committing change
 
 ## Getting started
 
-Use Git and Bun 1.4.3 on macOS or Linux. Clone this repository, install the locked dependencies and save the launcher's absolute path for this terminal session.
+Worktree targets macOS 13 or later and glibc-based Linux on ARM64 and x64. Repository commands require **Git 2.45 or later**. The standalone binary includes its runtime. To run from source, use **Bun 1.4.3**, clone the repository and install the locked dependencies.
 
 ```sh
 git clone https://github.com/zpresende/worktree.git
@@ -34,6 +34,12 @@ Review the JSON for each file before saving. Press Enter to **Save**, choose **S
 Run the same command again to open an existing file without replacing it. Add `--no-open` to hide **Save and open** and skip opening existing files.
 
 The local launcher runs the TypeScript source without changing the current directory. For a standalone binary, run `bun run build` and use `dist/worktree`. The binary includes the Bun runtime and dependencies. Project setup still needs Git. Neither approach installs a command on your PATH.
+
+### Optional dependencies
+
+You can launch Worktree from any shell. Project commands, dependency installation and automatic lockfile repair use `/bin/bash`. Without Bash, use `--no-setup` with `new` or `add`. For `sync`, use `--no-commands --no-install --no-resolve-lockfiles` to skip all shell tasks. Help, version information and global settings work without Git.
+
+On a case-insensitive filesystem, Worktree rejects branch names that differ from an existing local branch only in case. This also applies to previews and packed branches.
 
 ## Help, previews and exit codes
 
@@ -346,6 +352,10 @@ bun run test:compiled
 `bun run check` runs Oxlint, Oxfmt and TypeScript's type checker without changing files. Use `bun run lint:fix` for automatic lint fixes and `bun run format` to apply formatting.
 
 The tests drive the CLI through a Bun pseudoterminal with a temporary home directory, disposable Git repositories and a stand-in editor. `test:compiled` builds the executable and runs the same suite against it.
+
+Run `bun run test:platform` to include a native smoke test of all eight commands. The first build downloads the pinned Bun runtime archive from npm, verifies its SHA-512 digest and caches it under `dist/.runtimes`. Builds require `tar` and, on macOS, the Xcode command line tools.
+
+Run `bun run build:release` on macOS to build and verify all four targets. Follow the [compatibility checklist](docs/compatibility.md) to test each binary on its target platform before distribution.
 
 ## Versioning
 

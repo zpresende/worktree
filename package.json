@@ -15,7 +15,10 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "test:compiled": "bun run build && TEST_COMPILED=1 bun test",
-    "build": "bun scripts/build.ts"
+    "test:smoke": "sh scripts/smoke.sh",
+    "test:platform": "bun run check && bun test && bun run test:compiled && bun run test:smoke",
+    "build": "bun scripts/build.ts",
+    "build:release": "bun scripts/build.ts --release"
   },
   "dependencies": {
     "@clack/core": "1.6.0",

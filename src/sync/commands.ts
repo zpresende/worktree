@@ -1,3 +1,4 @@
+import { requireBash } from "../utils/requirements";
 import { Declined } from "../prompts/navigation";
 import { randomUUID } from "node:crypto";
 import { readFileSync, lstatSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -175,6 +176,7 @@ export async function postSync(plan: Plan, opts: Options, out: Output, approvals
         "Post-sync commands changed during review. Inspect .worktree.json before running them manually.",
       );
   };
+  requireBash("--no-commands --no-install");
   if (!(await approvals.allow(commands, "sync", out, validate))) {
     out.line("│  Post-sync commands skipped.");
     return;
@@ -290,6 +292,7 @@ export async function repair(plan: Plan, files: string[], out: Output, approvals
     )
       throw new Error("Conflict changed during review. Resolve it manually.");
   };
+  requireBash("--no-resolve-lockfiles");
   if (!(await approvals.allow(commands, "repair", out, validate))) return false;
   const status = () =>
     git(path, [

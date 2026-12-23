@@ -1,3 +1,4 @@
+import { requireBash } from "../utils/requirements";
 import { Wizard } from "../prompts/wizard";
 import { add, checkoutRecovery } from "./add";
 import { openExisting } from "./open";
@@ -16,6 +17,7 @@ import {
   DirectoryError,
   baseCommit,
   conflicts,
+  exactBranchTip,
   destination,
   inspect,
   reserve,
@@ -27,7 +29,7 @@ import { detectCommands } from "../utils/detect";
 import { planEditor, type EditorOptions } from "../new/editor";
 import { captureCheckout, check, recheck, type Target } from "../open/checkout";
 import { registrations } from "../remove/inspect";
-import { findRepository, git } from "../utils/git";
+import { findRepository } from "../utils/git";
 import { record } from "../open/history";
 
 type Options = EditorOptions & {
@@ -307,6 +309,7 @@ async function create(
     if (opts.printPath) console.log(path);
     return;
   }
+  if (commands.length) requireBash();
   const fetched = new Map<string, string>();
   if (base.fetch && base.remote) {
     const remote = base.remote;
@@ -388,7 +391,7 @@ async function create(
     // A filter can fail after branch creation, and a hook can fail after registration.
     release();
     const tree = registrations(repo.main).find((t) => t.path === path);
-    const tip = git(repo.main, ["rev-parse", "-q", "--verify", "refs/heads/" + branch], true);
+    const tip = exactBranchTip(repo.main, branch);
     if (tree && tree.branch === branch && tree.head === commit) {
       onPartial("Worktree created with incomplete setup. Inspect git status.\n" + out.cd(path));
       record(repo, path);

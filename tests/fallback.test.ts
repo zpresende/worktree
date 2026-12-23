@@ -29,3 +29,35 @@ test("a single editor is selected automatically and inherited without duplicatio
   });
   expect(select).toHaveBeenCalledTimes(2);
 });
+
+test("no installed editor leaves auto-detection without a fallback", async () => {
+  spyOn(editor, "fallbackOptions").mockReturnValue([]);
+  spyOn(editor, "editorOptions").mockReturnValue([
+    { value: "auto", label: "Auto-detect (No editor detected)" },
+  ]);
+  spyOn(editor, "supportsWindowControl").mockReturnValue(false);
+  const select = spyOn(p, "select").mockResolvedValue("auto");
+  expect(await preferences(new Wizard(), defaults, ["editor"])).toEqual({ editor: "auto" });
+  expect(select).toHaveBeenCalledTimes(1);
+});
+
+test("multiple installed editors prompt for a fallback", async () => {
+  const options = [
+    { value: "zed", label: "Zed" },
+    { value: "code", label: "VS Code" },
+  ] as const;
+  spyOn(editor, "fallbackOptions").mockReturnValue([...options]);
+  spyOn(editor, "editorOptions").mockReturnValue([
+    { value: "auto", label: "Auto-detect" },
+    ...options,
+  ]);
+  spyOn(editor, "suggestedFallback").mockReturnValue("zed");
+  spyOn(editor, "supportsWindowControl").mockReturnValue(false);
+  const select = spyOn(p, "select").mockResolvedValueOnce("auto").mockResolvedValueOnce("code");
+  expect(await preferences(new Wizard(), defaults, ["editor"])).toEqual({
+    editor: "auto",
+    fallbackEditor: "code",
+  });
+  expect(select).toHaveBeenCalledTimes(2);
+  expect(select.mock.calls[1]?.[0]).toMatchObject({ options, initialValue: "zed" });
+});

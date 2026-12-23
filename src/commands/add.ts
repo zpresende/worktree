@@ -1,3 +1,4 @@
+import { requireBash } from "../utils/requirements";
 import { Back, Declined, navigable } from "../prompts/navigation";
 import { reportFailure, prOption } from "../utils/cli";
 import type { Command } from "commander";
@@ -323,6 +324,8 @@ export async function add(
       if (JSON.stringify(current) !== JSON.stringify(setup))
         throw new Error("Setup commands changed after review. Review the project settings again.");
     };
+    if (actions.commands.length)
+      requireBash(prepareOpen ? "worktree add --no-setup" : "--no-setup");
     verifySetup();
     if (creating || updating) {
       if (!commit) throw new Error("Missing revision.");

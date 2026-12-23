@@ -24,6 +24,10 @@ function previewSettings(plan: Plan, out: Output) {
   return mergeSettings(loadConfiguration(undefined, true).global, project);
 }
 
+export function previewSteps(plan: Plan, opts: Options, out: Output) {
+  return steps({ ...plan, settings: previewSettings(plan, out) }, { ...opts, dryRun: true }, out);
+}
+
 export function preview(plan: Plan, opts: Options, out: Output) {
   const { tree, base, remote, incoming, strategy, fastForward } = plan;
   out.line(
@@ -43,11 +47,7 @@ export function preview(plan: Plan, opts: Options, out: Output) {
   }
   if (plan.published && !opts.allowPublishedRebase)
     out.line("│  Published commits · Rebase approval required");
-  const { commands, custom, dependencies } = steps(
-    { ...plan, settings: previewSettings(plan, out) },
-    opts,
-    out,
-  );
+  const { commands, custom, dependencies } = previewSteps(plan, opts, out);
   out.line("│  Dependencies    " + (dependencies ? "Changes detected" : "No changes detected"));
   out.line("│  Post-sync       " + custom + " command" + (custom === 1 ? "" : "s"));
   if (commands.length) {

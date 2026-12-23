@@ -662,3 +662,24 @@ test("Escape from approval revisits creation review without saving trust or crea
   expect(existsSync(trees)).toBeFalse();
   expect(existsSync(join(home, ".config/worktree/trust"))).toBeFalse();
 });
+
+test("case-only collisions follow the filesystem, including packed branches", () => {
+  git("branch", "feature/Search");
+  const insensitive = existsSync(join(repo, ".git", "head"));
+  for (const packed of [false, true]) {
+    if (packed) git("pack-refs", "--all");
+    const args = ["feature", "Search", "--no-open"];
+    if (!insensitive) {
+      run([...args, "--dry-run"]);
+      continue;
+    }
+    for (const options of [["--dry-run"], []]) {
+      const result = run([...args, ...options], 1);
+      expect(result.stderr).toContain("feature/Search");
+      expect(result.stderr).not.toContain("Checkout incomplete");
+    }
+    expect(existsSync(trees)).toBeFalse();
+    expect(git("branch", "--format=%(refname:short)")).toBe("feature/Search\nmain");
+  }
+  if (!insensitive) run(["feature", "Search", "--no-open"]);
+});

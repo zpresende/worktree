@@ -82,6 +82,10 @@ beforeEach(() => {
     TERM: "xterm-256color",
     GIT_CONFIG_NOSYSTEM: "1",
   };
+  // Supply two known launchers for the picker, even on a headless host.
+  fakeEditor("zed");
+  fakeEditor("code");
+  env.PATH = tools + ":" + process.env.PATH!;
   git("init", "-q", "-b", "main");
   git(
     "-c",
@@ -180,13 +184,6 @@ async function run(
       data(terminal, bytes) {
         output += decoder.decode(bytes, { stream: true });
         const screen = stripVTControlCharacters(output.slice(offset));
-        // The host may have only the test editor installed.
-        if (
-          steps[step] === fallback &&
-          screen.includes("as the fallback editor for standalone terminals.")
-        ) {
-          step++;
-        }
         const next = steps[step];
         if (next && screen.includes(next[0])) {
           offset = output.length;
@@ -1104,7 +1101,7 @@ test("project setup can inherit the global fallback without duplicating it", asy
     [override, [customizePrompt, down + " " + enter], fallback, ...details(), personal, save],
     { noOpen: true },
   );
-  if (output.includes(fallback[0])) expect(output).toContain("Use global preference (Zed)");
+  expect(output).toContain("Use global preference (Zed)");
   expect(json(local)).not.toHaveProperty("editor");
   expect(json(local)).not.toHaveProperty("fallbackEditor");
 });

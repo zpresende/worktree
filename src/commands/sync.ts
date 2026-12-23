@@ -1,3 +1,4 @@
+import { hasBash, requireBash } from "../utils/requirements";
 import { InvalidConfig } from "../config/files";
 import { reportFailure, diagnostic } from "../utils/cli";
 import type { Command } from "commander";
@@ -11,7 +12,7 @@ import { Cancelled } from "../prompts/navigation";
 import { match } from "../prompts/targets";
 import { registrations, type Tree } from "../remove/inspect";
 import { Approvals, StopSync } from "../sync/commands";
-import { conflicts, execute, offerEditor, preview, recovery } from "../sync/execute";
+import { conflicts, execute, offerEditor, preview, previewSteps, recovery } from "../sync/execute";
 import {
   message,
   pendingSyncOperation,
@@ -199,6 +200,14 @@ async function sync(inputs: string[], opts: Options, out: Output, updated: Set<s
     return;
   }
   const plans = await planSync(targets, opts, out, skip);
+  // Check all predictable steps before updating the first checkout. Conflicts
+  // and the final merged configuration can introduce additional commands.
+  if (!opts.dryRun && !hasBash()) {
+    for (const plan of plans) {
+      if (!plan.incoming || (!opts.commands && opts.install === false)) continue;
+      if (previewSteps(plan, opts, out).commands.length) requireBash("--no-commands --no-install");
+    }
+  }
   const approvals = new Approvals(repo.main);
   const paused: Plan[] = [];
   for (const plan of plans) {

@@ -168,7 +168,8 @@ test("Ctrl+C does not wait for a detached process holding the setup output pipe"
     setInterval(() => {}, 1000);
   `,
   );
-  config({ postCreateCommands: ['bun "$HOME/hold.js"', "touch wrong"] });
+  env.TEST_BUN = process.execPath;
+  config({ postCreateCommands: ['"$TEST_BUN" "$HOME/hold.js"', "touch wrong"] });
   try {
     const output = await terminal(
       ["new", "fix", "Interrupt setup", "-v", "--no-open"],

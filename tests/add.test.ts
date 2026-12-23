@@ -431,3 +431,16 @@ test("Escape from setup approval returns to checkout review without applying cha
   );
   expect(existsSync(join(trees, "example"))).toBeFalse();
 });
+
+test("a remote checkout respects the case of existing local branches", () => {
+  git("remote", "add", "origin", join(home, "unused"));
+  git("branch", "feature/Search");
+  git("update-ref", "refs/remotes/origin/feature/search", "HEAD");
+  const args = ["add", "origin/feature/search", "--no-fetch", "--no-open"];
+  if (existsSync(join(repo, ".git", "head"))) {
+    for (const flags of [["--dry-run"], []]) {
+      expect(run([...args, ...flags], 1).stderr).toContain("feature/Search");
+    }
+    expect(existsSync(trees)).toBeFalse();
+  } else run(args);
+});
