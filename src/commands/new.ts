@@ -23,6 +23,7 @@ import { Cancelled } from "../prompts/setup";
 import { detectCommands } from "../utils/detect";
 import { planEditor } from "../new/editor";
 import { findRepository } from "../utils/git";
+import { record } from "../open/history";
 
 type Options = {
   base?: string;
@@ -270,11 +271,14 @@ async function create(
     } catch {
       /* Keep the original Git diagnostic. */
     }
-    if (attached) onCreated(path);
-    else release();
+    if (attached) {
+      onCreated(path);
+      record(repo, path);
+    } else release();
     throw error;
   }
   onCreated(path);
+  if (registered(repo, branch, path)) record(repo, path);
   const { complete, env } = await runCommands(path, commands, out, ask);
   let opened = false;
   if (editor && (complete || ask)) {
@@ -283,7 +287,8 @@ async function create(
       async () => editor.launch(path, env, out.verbose),
       (ok) => (ok ? "◇  Opened in " + editor.name : "◇  Editor stayed closed"),
     );
-    if (!opened) out.warn(`Could not open ${editor.name}. Open the directory manually.`);
+    if (opened) record(repo, path);
+    else out.warn(`Could not open ${editor.name}. Open the directory manually.`);
   }
   if (complete) out.line(styleText("green", "✓  Worktree ready"));
   else {

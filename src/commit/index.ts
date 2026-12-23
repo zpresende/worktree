@@ -12,41 +12,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { git } from "../utils/git";
+import { git, previewFilters } from "../utils/git";
 import { visible } from "../new/output";
 
 export type Change = { path: string; from?: string; staged: string; working: string };
 export type Selection = { paths: Set<string>; expand: boolean };
-
-// A temporary index isolates Git writes, but both status and staging can run
-// external filters. Override each effective driver only in preview subprocesses.
-function previewFilters(root: string) {
-  const keys = git(
-    root,
-    [
-      "config",
-      "--null",
-      "--name-only",
-      "--get-regexp",
-      "^filter\\..*\\.(clean|smudge|process|required)$",
-    ],
-    true,
-  );
-  const drivers = new Set(
-    keys
-      .split("\0")
-      .filter(Boolean)
-      .map((key) => key.slice(7, key.lastIndexOf("."))),
-  );
-  const args: string[] = [];
-  for (const name of drivers) {
-    if (name.includes("=") || name.includes("\ufffd"))
-      throw new Error("Cannot safely disable a Git filter for this preview.");
-    for (const setting of ["clean=", "process=", "smudge=", "required=false"])
-      args.push("-c", `filter.${name}.${setting}`);
-  }
-  return { args, drivers };
-}
 
 export function status(root: string, overrides: string[] = []) {
   const records = git(root, [

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0](https://github.com/zpresende/worktree/compare/v0.7.0...v0.8.0) · 2026-12-23
+
+### Added
+
+- Open existing worktrees in your editor with `worktree open`. Search by branch, ticket or GitHub PR. Use `-m` to select several worktrees or pass multiple targets in the order you want them opened.
+- Use `--main` for the main checkout, `.` for the current one and `-` for the previous one. Preview with `--dry-run` or get one absolute directory with `--print-path`.
+- Open local PR reviews offline. Forks and unverified revisions require confirmation each time, including after a branch rename. If a checkout is missing, **Create and open** can hand the confirmed branch or PR to `worktree add`.
+
+### Changed
+
+- Worktree records creations and successful editor launches in local activity history under `~/.local/state/worktree/`. Removing a worktree clears its entry even when you keep the branch.
+- `worktree add` records PR source verification for the reviewed revision. Reviews created with v0.7.0 require confirmation to open until the source is verified.
+
 ## [0.7.0](https://github.com/zpresende/worktree/compare/v0.6.0...v0.7.0) · 2026-12-23
 
 ### Added

@@ -124,6 +124,8 @@ Show the first ten affected paths and the remaining count by default. Show the c
 
 ## 3. Branch and directory cleanup
 
+Since v0.8.0, successful removal clears the checkout's [local activity history](open.md#local-activity-history) for [`worktree open`](open.md), including with `--keep-branch`.
+
 ### Decide what happens to the branch
 
 Evaluate the branch tip against the effective base and locally available remote-tracking refs. A tip reachable from the base is merged. A tip reachable from a remote-tracking ref is considered published for this review. A matching remote branch name alone is insufficient. Use local information only, explain that cached refs can be stale and never fetch, push or delete remote refs.

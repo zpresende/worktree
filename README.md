@@ -2,7 +2,7 @@
 
 Worktree is a command-line tool for managing Git worktrees and committing changes in them. Choose your editor and branch types once, then set the base branch, directory and setup commands for each project.
 
-**[v0.7.0](CHANGELOG.md)** — Check out an existing branch or GitHub pull request with [`worktree add`](docs/commands/add.md), or start a new branch with [`worktree new`](docs/commands/new.md). Record changes with [`worktree commit`](docs/commands/commit.md), update the branch with [`worktree sync`](docs/commands/sync.md) and clean up with [`worktree remove`](docs/commands/remove.md). Setup is optional. Use `worktree setup` to save preferences and `worktree config` to inspect them.
+**[v0.8.0](CHANGELOG.md)** — Find and open existing worktrees in your editor with [`worktree open`](docs/commands/open.md). Check out a branch or GitHub pull request with [`worktree add`](docs/commands/add.md), or start a new branch with [`worktree new`](docs/commands/new.md). Record changes with [`worktree commit`](docs/commands/commit.md), update the branch with [`worktree sync`](docs/commands/sync.md) and clean up with [`worktree remove`](docs/commands/remove.md). Setup is optional. Use `worktree setup` to save preferences and `worktree config` to inspect them.
 
 ## Getting started
 
@@ -71,6 +71,26 @@ A remote-only branch gets a local branch tracking the selected source. If a sing
 A PR URL must match the repository Git actually fetches from. Use `git remote get-url origin` to check the fetch URL for `origin`. Use `-p 456` for PR #456 and a bare number for a ticket. Reviews use an isolated `pr/456` branch. Run the command again from another checkout to revisit the review. The optional GitHub CLI provides PR details. Without verified source information, setup commands and editor opening require explicit choices.
 
 From another checkout, remove a review by its PR URL, `--pr` number or local branch. Cleanup preserves the GitHub PR and the contributor's branch. Use `--keep-branch` to retain the local review branch and its metadata.
+
+## Open existing worktrees
+
+Run [`worktree open`](docs/commands/open.md) to search the current repository's checkouts. Type to filter and press Enter to open the highlighted worktree. With `-m`, press Space to select several worktrees. Selections survive filtering and open in the order you chose them.
+
+```sh
+"$cli" open
+"$cli" open -m
+"$cli" open ACME-123 -e zed
+"$cli" open feature/ACME-123-add-search fix/ACME-456-login --dry-run
+"$cli" open --main
+"$cli" open .
+"$cli" open -
+"$cli" open -p 456
+worktree_path=$("$cli" open ACME-123 --print-path) && cd "$worktree_path"
+```
+
+Use `--main` for the main checkout, `.` for the current one and `-` for the most recent other checkout created or opened through Worktree. The picker also considers recent commits. Activity history stays local under `~/.local/state/worktree/`. Opening leaves your terminal in its current directory. Use `--print-path` to get one absolute path without prompts or editor launches.
+
+Existing worktrees open offline, even with `openInEditor` disabled. A PR number or URL opens the local revision. Forks and unverified revisions require confirmation each time. Use `worktree add` to refresh a review. For a single missing checkout, **Create and open** starts the usual `add` workflow, including its setup approvals.
 
 ## Remove worktrees
 
@@ -301,9 +321,11 @@ Before v1.0.0, new commands, features and breaking changes increment the minor v
 | 0.5.0   | [`worktree sync`](docs/commands/sync.md) updates worktrees from their base branches        | Available from source |
 | 0.6.0   | [`worktree commit`](docs/commands/commit.md) creates or amends a commit in this checkout   | Available from source |
 | 0.7.0   | [`worktree add`](docs/commands/add.md) checks out existing branches and GitHub PRs         | Available from source |
+| 0.8.0   | [`worktree open`](docs/commands/open.md) opens existing worktrees in your editor           | Available from source |
+| 0.9.0   | [`worktree cd` and optional shell integration](docs/commands/open.md#future-scope)         | Planned               |
 | TBD     | [`worktree sync` refreshes PR reviews](docs/commands/add.md#future-scope)                  | Planned               |
-| TBD     | `worktree open` opens an existing worktree in your editor                                  | Planned               |
 | TBD     | `worktree run` reruns setup commands in an existing worktree                               | Planned               |
+| TBD     | Shell autocompletion                                                                       | Planned               |
 | TBD     | [`worktree remove --merged`](docs/commands/remove.md#future-scope) filters by merge status | Planned               |
 | TBD     | `worktree prune` cleans up stale worktree registrations                                    | Proposed              |
 | 1.0.0   | Stable CLI, installation and GitHub Actions on macOS and Linux                             | Planned               |

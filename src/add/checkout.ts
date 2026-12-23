@@ -8,6 +8,7 @@ import { checkoutSafety, checkCollisions } from "../sync/plan";
 import { checkTracking } from "./tracking";
 import { branches, type State } from "./branches";
 import { recorded, saveReview, remoteRepo, type Review } from "./review";
+import { record } from "../open/history";
 
 export function locate(repo: Repository, branch: string, directory: string) {
   const trees = registrations(repo.main);
@@ -162,13 +163,15 @@ export async function checkout(
     throw new Error(
       "Unexpected checkout, revision or upstream. Inspect git worktree list and git status.",
     );
-  if (pr && (!local || commit !== local.head)) {
+  if (!tree) record(repo, path);
+  if (pr && commit === pr.head && (!local || commit !== local.head)) {
     try {
       saveReview(repo.main, branch, {
         number: pr.number,
         remote: pr.remote,
         url: pr.url,
         head: commit,
+        source: pr.source,
       });
     } catch (error) {
       throw new Error("Could not save PR review metadata. Inspect local Git settings. " + error);

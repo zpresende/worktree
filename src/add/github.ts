@@ -32,6 +32,7 @@ function metadata(main: string, repo: string, number: string) {
     const source = data.headRepositoryOwner?.login + "/" + data.headRepository?.name;
     return {
       head: data.headRefOid,
+      fork: data.isCrossRepository === true,
       internal:
         data.isCrossRepository === false &&
         source.toLowerCase() === repo.slice(repo.indexOf("/") + 1),
@@ -114,5 +115,10 @@ export async function github(
         "Contributor fork or unverified source. Setup commands and editor extensions can run code from this pull request.",
       );
   }
-  return { number, url: canonical, remote, head, ref, external: !info?.internal };
+  const source = info?.internal
+    ? ("internal" as const)
+    : info?.fork
+      ? ("fork" as const)
+      : ("unknown" as const);
+  return { number, url: canonical, remote, head, ref, external: !info?.internal, source };
 }

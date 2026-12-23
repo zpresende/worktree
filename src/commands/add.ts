@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { branches, selectBranch, type Branch } from "../add/branches";
 import { guard, checkout } from "../add/checkout";
 import { github } from "../add/github";
-import { prNumber, prUrl } from "../add/review";
+import { prNumber, prUrl, saveReview } from "../add/review";
 import { permission, setupPlan } from "../add/setup";
 import { version } from "../add/version";
 import { InvalidConfig } from "../config/files";
@@ -17,6 +17,7 @@ import { DirectoryError } from "../new/repository";
 import { choose, commandList } from "../prompts/new";
 import { Cancelled } from "../prompts/setup";
 import { findRepository, git } from "../utils/git";
+import { record } from "../open/history";
 
 type Options = EditorOptions & {
   interactive?: boolean;
@@ -110,11 +111,16 @@ export function registerAdd(program: Command) {
   });
 }
 
-async function add(
+export async function add(
   target: string | undefined,
   opts: Options,
   out: Output,
   changed: (path: string) => void,
+  prepareOpen?: (
+    path: string,
+    branch: string,
+    commit: string,
+  ) => (env: NodeJS.ProcessEnv) => Promise<void>,
 ) {
   const request = target ? prUrl(target) : undefined;
   const number = opts.pr !== undefined ? prNumber(opts.pr) : request?.number;
@@ -142,7 +148,17 @@ async function add(
     pr = await github(repo.main, state.remotes, number, request?.url, opts, fetch, ask, out);
     sources = [pr.remote];
   } else {
-    const result = await selectBranch(repo, target, opts, values, fetch, ask, out, state);
+    const result = await selectBranch(
+      repo,
+      target,
+      opts,
+      values,
+      fetch,
+      ask,
+      out,
+      state,
+      prepareOpen ? "confirmed" : "match",
+    );
     missing = result.missing;
     state = result.state;
     selected = result.selected;
@@ -153,6 +169,7 @@ async function add(
   const source = selected?.remote ? selected.ref : selected?.upstream || undefined;
   const plan = guard(repo, state, branch, values.worktreeDirectory, source, pr);
   const { tree, path, local, review } = plan;
+  if (prepareOpen && tree) throw new Error("The checkout already exists. Run worktree open again.");
   if (
     pr &&
     (local || review) &&
@@ -251,6 +268,18 @@ async function add(
   } else plan.check();
   if (git(path, ["rev-parse", "HEAD"]) !== commit)
     throw new Error("Revision changed. Review the worktree again.");
+  // A fresh lookup can verify an older review without changing the checkout.
+  if (
+    pr &&
+    review &&
+    review.head === commit &&
+    pr.head === commit &&
+    pr.source !== "unknown" &&
+    pr.source !== review.source
+  )
+    saveReview(repo.main, branch, { ...review, source: pr.source });
+  // Capture the verified registration before setup can change the checkout or PR metadata.
+  const openCreated = prepareOpen?.(path, branch, commit);
   const { complete, env } = await runCommands(
     path,
     actions.commands,
@@ -281,7 +310,17 @@ async function add(
       async () => launcher.launch(path, env, out.verbose),
       (ok) => (ok ? "◇  Opened in " + launcher.name : "◇  Editor stayed closed"),
     );
-    if (!opened) out.warn("Could not open " + launcher.name + ". Open the directory manually.");
+    if (opened) record(repo, path);
+    else out.warn("Could not open " + launcher.name + ". Open the directory manually.");
+  }
+  if (
+    openCreated &&
+    (complete ||
+      (await choose("Open despite incomplete setup?", ["Keep closed", "Open in editor"])) ===
+        "Open in editor")
+  ) {
+    await openCreated(env);
+    opened = true;
   }
   if (!opened && !current) out.line("│  " + out.cd(path));
   if (complete) {

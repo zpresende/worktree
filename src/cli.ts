@@ -1,4 +1,5 @@
 import { registerAdd } from "./commands/add";
+import { registerOpen } from "./commands/open";
 import { registerCommit } from "./commands/commit";
 import { registerSync } from "./commands/sync";
 import { registerNew } from "./commands/new";
@@ -15,6 +16,7 @@ const program = new Command()
   .description("Manage Git worktrees and commit changes");
 registerNew(program);
 registerAdd(program);
+registerOpen(program);
 registerRemove(program);
 registerSync(program);
 registerCommit(program);

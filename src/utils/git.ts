@@ -106,3 +106,33 @@ export function ignoreLocally(root: string) {
     throw error;
   }
 }
+
+// Both Git status and staging may run external filters. Disable each effective
+// driver when inspecting checkouts and previewing commits.
+export function previewFilters(root: string) {
+  const keys = git(
+    root,
+    [
+      "config",
+      "--null",
+      "--name-only",
+      "--get-regexp",
+      "^filter\\..*\\.(clean|smudge|process|required)$",
+    ],
+    true,
+  );
+  const drivers = new Set(
+    keys
+      .split("\0")
+      .filter(Boolean)
+      .map((key) => key.slice(7, key.lastIndexOf("."))),
+  );
+  const args: string[] = [];
+  for (const name of drivers) {
+    if (name.includes("=") || name.includes("\ufffd"))
+      throw new Error("Cannot safely disable a Git filter for this preview.");
+    for (const setting of ["clean=", "process=", "smudge=", "required=false"])
+      args.push("-c", `filter.${name}.${setting}`);
+  }
+  return { args, drivers };
+}

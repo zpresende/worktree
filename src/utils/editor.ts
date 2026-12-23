@@ -7,7 +7,13 @@ import { displayPath } from "./display-path";
 
 type Editor = Preferences["editor"];
 type KnownEditor = Exclude<Editor, "auto">;
-type Launcher = { command: string[]; name?: string; id?: KnownEditor; cli?: string };
+type Launcher = {
+  command: string[];
+  name?: string;
+  id?: KnownEditor;
+  cli?: string;
+  source?: string;
+};
 
 const bundles = {
   zed: "dev.zed.Zed",
@@ -48,7 +54,8 @@ function appLauncher(id: KnownEditor, registered?: string): Launcher | undefined
 }
 
 function environmentEditor(): Launcher | undefined {
-  for (const preferred of [process.env.VISUAL, process.env.EDITOR]) {
+  for (const source of ["VISUAL", "EDITOR"]) {
+    const preferred = process.env[source];
     if (!preferred?.trim()) continue;
     // Support quoted paths and flags without evaluating shell expressions.
     const words = preferred.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
@@ -57,7 +64,7 @@ function environmentEditor(): Launcher | undefined {
     if (!cli || !command[0]) continue;
     const file = basename(command[0]);
     const id = ids.find((key) => key === file);
-    return { command, cli, id, name: id ? editors[id] : file };
+    return { command, cli, id, name: id ? editors[id] : file, source };
   }
 }
 
@@ -95,6 +102,7 @@ function resolveEditor(editor: Editor, fallback?: KnownEditor): Launcher {
         id,
         name: editors[id],
         command: ["open", "-b", bundle],
+        source: "Terminal host",
         cli: available.get(id)?.cli,
       };
   }
@@ -102,12 +110,12 @@ function resolveEditor(editor: Editor, fallback?: KnownEditor): Launcher {
   const terminalEditor = term === "vscode" ? "code" : term === "zed" ? "zed" : undefined;
   if (terminalEditor) {
     const launcher = available.get(terminalEditor);
-    if (launcher) return launcher;
+    if (launcher) return { ...launcher, source: "Terminal host" };
   }
   const preferred = environmentEditor();
-  if (editor === "auto" && fallback && preferred?.id !== fallback) {
+  if (fallback && preferred?.id !== fallback) {
     const launcher = available.get(fallback);
-    if (launcher) return launcher;
+    if (launcher) return { ...launcher, source: "Fallback editor" };
   }
   if (preferred) return preferred;
   return { command: process.platform === "darwin" ? ["open", "-t"] : ["xdg-open"] };
@@ -156,10 +164,14 @@ const windowSupport = new Map<string, boolean>();
 
 export function supportsWindowControl(editor: Editor, fallback?: KnownEditor) {
   const launcher = editor === "auto" ? resolveEditor("auto", fallback) : installed().get(editor);
+  return !!supportsLauncher(launcher);
+}
+function supportsLauncher(launcher: Launcher | undefined, probe = true) {
   if (!launcher?.cli || !launcher.id || launcher.id === "webstorm") return false;
   const { cli, id } = launcher;
   const cached = windowSupport.get(cli);
-  if (cached !== undefined) return cached;
+  // A preview can use known limitations, but must never execute even --help.
+  if (cached !== undefined || !probe) return cached;
   // Only probe the selected, recognized editor. Never run user-provided arguments.
   const result = spawnSync(cli, ["--help"], { encoding: "utf8", timeout: 3000 });
   const flags = id === "zed" ? ["--existing", "--new"] : ["--reuse-window", "--new-window"];
@@ -189,15 +201,22 @@ export function directoryEditor(
   if (!launcher.name) return;
   return {
     name: launcher.name,
+    source: launcher.source,
+    supportsWindows: (probe = true) => supportsLauncher(launcher, probe),
     window: {
       default: "Editor's default",
       existing: "Reuse existing window",
       new: "Open a new window",
     }[window],
-    launch(path: string, env: NodeJS.ProcessEnv, verbose: boolean) {
+    launch(
+      path: string,
+      env: NodeJS.ProcessEnv,
+      verbose: boolean,
+      fail?: (message: string, interrupted: boolean) => void,
+    ) {
       let [cmd, ...args] = launcher.command;
       if (window !== "default") {
-        if (launcher.cli && supportsWindowControl(editor, fallback)) {
+        if (launcher.cli && supportsLauncher(launcher)) {
           if (cmd !== launcher.cli) args = [];
           cmd = launcher.cli;
           const flags =
@@ -210,6 +229,14 @@ export function directoryEditor(
         env,
         stdio: ["ignore", verbose ? 2 : "ignore", verbose ? 2 : "ignore"],
       });
+      if (result.error || result.status !== 0)
+        fail?.(
+          result.error?.message ??
+            (result.signal
+              ? "terminated by " + result.signal
+              : "exited with code " + result.status),
+          result.signal === "SIGINT" || result.status === 130,
+        );
       return !result.error && result.status === 0;
     },
   };

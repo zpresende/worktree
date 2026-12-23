@@ -312,4 +312,4 @@ Exercise both the source launcher and compiled CLI in disposable repositories wi
 
 The [v0.7.0 changes](add.md#changes-to-worktree-new) replace `--no-commands` with `--no-setup` for creation. **Choose commands…** lets you select a subset in the original order for a single run without changing saved preferences or trust.
 
-Existing branches and GitHub pull requests belong to [`worktree add`](add.md). Opening existing worktrees and rerunning setup have separate roadmap entries for `worktree open` and `worktree run`. Custom branch patterns, shell integration and JSON output are deferred.
+Existing branches and GitHub pull requests belong to [`worktree add`](add.md). Since v0.8.0, `new` records worktree creation and successful editor launches in [local activity history](open.md#local-activity-history) for [`worktree open`](open.md). Rerunning setup belongs to `worktree run`. Custom branch patterns, shell integration and JSON output are deferred.

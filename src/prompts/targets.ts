@@ -4,12 +4,16 @@ import { interactive } from "../new/output";
 import { answer } from "./setup";
 import type { Tree } from "../remove/inspect";
 export async function match(trees: Tree[], input: string, values: Values, unattended = false) {
+  const matches = await branchMatcher(input, values, unattended);
+  return matches && trees.filter((tree) => matches(tree.branch));
+}
+export async function branchMatcher(input: string, values: Values, unattended: boolean) {
   // A full local ref always names one branch, even if its name looks like a ticket.
   if (input.startsWith("refs/heads/"))
-    return trees.filter((t) => t.branch === input.slice("refs/heads/".length));
+    return (branch?: string) => branch === input.slice("refs/heads/".length);
   const ticketless = /^no-(ticket|jira)$/i.test(input);
   if (!ticketless && !/^(?:[a-z][a-z0-9]*-)?\d+$/i.test(input))
-    return trees.filter((t) => t.branch === input);
+    return (branch?: string) => branch === input;
 
   let identifier: string;
   if (ticketless) {
@@ -34,10 +38,10 @@ export async function match(trees: Tree[], input: string, values: Values, unatte
     identifier = ticketId(input, values.ticketPrefix);
   }
   // Collect literal and identifier matches together before deciding whether it is safe to proceed.
-  return trees.filter(({ branch }) => {
+  return (branch?: string) => {
     if (!branch) return false;
     if (branch === input || branch.toUpperCase() === identifier) return true;
     const segment = branch.split("/")[1]?.toUpperCase();
-    return segment === identifier || segment?.startsWith(identifier + "-");
-  });
+    return segment === identifier || !!segment?.startsWith(identifier + "-");
+  };
 }

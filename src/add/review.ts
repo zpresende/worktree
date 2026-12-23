@@ -33,27 +33,64 @@ export function remoteRepo(main: string, remote: string) {
   return (host + "/" + match[3]!.replace(/\.git$/i, "")).toLowerCase();
 }
 
-export type Review = { number: string; remote: string; url: string; head: string };
-export function recorded(main: string, branch: string) {
-  if (!/^pr\/[1-9]\d*$/.test(branch)) return;
-  const prefix = "branch." + branch + ".worktreepr";
-  const settings = new Map<string, string>();
-  for (const item of git(main, ["config", "--local", "--no-includes", "--null", "--list"]).split(
-    "\0",
-  )) {
-    if (!item.startsWith(prefix)) continue;
-    const key = item.slice(prefix.length, item.indexOf("\n"));
-    if (settings.has(key)) throw new Error("Duplicate review metadata for " + branch);
-    settings.set(key, item.slice(item.indexOf("\n") + 1));
+export type Review = {
+  number: string;
+  remote: string;
+  url: string;
+  head: string;
+  source: "internal" | "fork" | "unknown";
+};
+
+// Keep the evidence and its exact subject in a single Git config value. A partial
+// metadata update or a legacy entry cannot confer trust on another revision.
+function evidence(review: Review) {
+  return JSON.stringify([review.source, review.head, review.url, review.remote]);
+}
+
+// Git moves branch settings on rename. Match the entire subsection, including
+// dots and case, so a review keeps its protections under its new name.
+export function reviewSettings(main: string) {
+  const records = new Map<string, Map<string, string | null>>();
+  const config = git(
+    main,
+    [
+      "config",
+      "--local",
+      "--no-includes",
+      "--null",
+      "--get-regexp",
+      "^branch\\..+\\.worktreepr(number|url|head|remote|source)$",
+    ],
+    true,
+  );
+  for (const entry of config.split("\0")) {
+    if (!entry) continue;
+    const split = entry.indexOf("\n");
+    const key = split < 0 ? entry : entry.slice(0, split);
+    const dot = key.lastIndexOf(".");
+    const branch = key.slice("branch.".length, dot);
+    const field = key.slice(dot + ".worktreepr".length);
+    const settings = records.get(branch) ?? new Map<string, string | null>();
+    const value = split < 0 ? "" : entry.slice(split + 1);
+    // Flag duplicates only on the affected branch, so other rows remain usable.
+    settings.set(field, settings.has(field) ? null : value);
+    records.set(branch, settings);
   }
-  if (!settings.size) return;
+  return records;
+}
+
+export function recorded(main: string, branch: string, records = reviewSettings(main)) {
+  const settings = records.get(branch);
+  if (!settings) return;
+  if ([...settings.values()].includes(null))
+    throw new Error("Duplicate review metadata for " + branch);
   const number = settings.get("number"),
     url = settings.get("url"),
     head = settings.get("head"),
     remote = settings.get("remote");
   if (
     !number ||
-    branch !== "pr/" + number ||
+    (/^pr\/[1-9]\d*$/.test(branch) && branch !== "pr/" + number) ||
     !head ||
     !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(head) ||
     !remote ||
@@ -65,10 +102,13 @@ export function recorded(main: string, branch: string) {
     throw new Error(
       "Incomplete or inconsistent review metadata for " + branch + ". Inspect local Git settings.",
     );
-  return { number, url, head, remote };
+  const review: Review = { number, url, head, remote, source: "unknown" };
+  for (const source of ["internal", "fork"] as const)
+    if (settings.get("source") === evidence({ ...review, source })) review.source = source;
+  return review;
 }
 
 export function saveReview(main: string, branch: string, review: Review) {
-  for (const [key, value] of Object.entries(review))
+  for (const [key, value] of Object.entries({ ...review, source: evidence(review) }))
     git(main, ["config", "--local", "branch." + branch + ".worktreePr" + key, value]);
 }

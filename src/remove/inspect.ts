@@ -212,7 +212,7 @@ export function history(ctx: Snapshot, tree: Tree) {
   }
   // Only discount history that was actually checked out for this PR.
   let review;
-  if (branch?.startsWith("pr/")) {
+  if (branch && /^pr\/[1-9]\d*$/.test(branch)) {
     try {
       const record = recorded(ctx.repo.main, branch);
       if (

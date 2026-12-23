@@ -5,6 +5,7 @@ import { styleText } from "node:util";
 import { type Values } from "../new/naming";
 import { type Output, visible } from "../new/output";
 import { Cancelled } from "../prompts/setup";
+import { forgetAfterRemoval } from "../open/history";
 import { git, type Repository } from "../utils/git";
 import {
   assess,
@@ -102,6 +103,7 @@ export async function execute(
       await setImmediate();
       if (interrupted) break;
       const { tree, changes } = action.plan;
+      const forget = forgetAfterRemoval(repo, tree.path);
       const label = tree.branch ?? visible(out.directory(tree.path));
       let gone = false,
         started = false,
@@ -174,6 +176,8 @@ export async function execute(
         console.error(
           styleText("red", "✗") + "  " + label + " — " + state + " " + reason + guidance,
         );
+      } finally {
+        if (gone) forget();
       }
     }
   } finally {

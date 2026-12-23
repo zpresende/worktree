@@ -56,6 +56,7 @@ export async function selectBranch(
   ask: boolean,
   out: Output,
   state: State,
+  selection: "match" | "confirmed" = "match",
 ) {
   const trees = registrations(repo.main);
   const occupied = (b: Branch) => trees.find((t) => t.branch === b.name);
@@ -122,6 +123,25 @@ export async function selectBranch(
   const all = [...state.refs.values()];
   function gone(b?: Branch) {
     return !!b?.remote && refreshed.has(b.remote) && !refreshed.get(b.remote)!.has(b.ref);
+  }
+  // Create and open already confirmed a specific full ref. An unrelated local
+  // branch tracking that ref can contain its own commits. Never substitute it.
+  if (selection === "confirmed") {
+    const selected = input && state.refs.get(input);
+    if (
+      !selected ||
+      gone(selected) ||
+      selected.remote !== opts.remote ||
+      (selected.remote && state.refs.has("refs/heads/" + selected.name))
+    )
+      throw new Error("The confirmed branch or its destination changed. Run worktree open again.");
+    return {
+      state,
+      selected,
+      guided: false,
+      sources,
+      missing: gone(state.refs.get(selected.upstream)),
+    };
   }
   const tracks = new Map<string, Branch[]>();
   for (const branch of all)

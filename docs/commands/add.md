@@ -254,6 +254,8 @@ Always preserve the worktree and report its location and unfinished steps. After
 
 ## 5. Opening the worktree
 
+Since v0.8.0, `add` records worktree creation and successful editor launches in [local activity history](open.md#local-activity-history). It also saves [PR source verification](open.md#source-verification-and-approval) so [`worktree open`](open.md) can check the local revision offline.
+
 Follow the [editor preferences and detection order](new.md#choose-and-launch-the-editor) for ordinary branches and PRs. Honor `openInEditor`, `editor`, `fallbackEditor` and `editorWindow` from the invoking configuration. Apply the [fork and unknown-source restrictions](#forks-and-unverified-sources) last.
 
 - Support `auto`, `zed`, `code`, `cursor`, `webstorm` and `windsurf`. Auto-detection checks the host editor, fallback editor, then usable `VISUAL` and `EDITOR` commands.
@@ -409,4 +411,6 @@ Run the source launcher and compiled binary by explicit path in disposable repos
 
 ## Future scope
 
-Regular [`worktree sync`](sync.md) excludes registered PR reviews. Repeat `worktree add --pr <number>` from another checkout to review an updated PR. Support for PR refresh through `sync` is planned separately. Keep `worktree open` for opening existing checkouts and `worktree run` for rerunning setup. Defer other hosting providers, batch creation and automatic recovery from rewritten PR history.
+Regular [`worktree sync`](sync.md) excludes registered PR reviews. Repeat `worktree add --pr <number>` from another checkout to review an updated PR. Support for PR refresh through `sync` is planned separately.
+
+Keep `worktree run` for rerunning setup. Defer other hosting providers, batch creation and automatic recovery from rewritten PR history.
