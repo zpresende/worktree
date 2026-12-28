@@ -1,6 +1,48 @@
 # Installation
 
-Worktree targets macOS 13 or later and glibc-based Linux, each on ARM64 and x64. Repository commands require Git 2.45 or later. Help, version information and global settings work without Git. Check your version with `git --version`.
+Worktree runs on macOS 13 or later and glibc-based Linux, each on ARM64 and x64. Repository commands require **Git 2.45 or later**. Check your version with `git --version`. Help, version information and global settings work without Git.
+
+## Homebrew
+
+Install the latest stable release from the [shared tap](https://github.com/zpresende/homebrew-tap). Homebrew selects the executable for your platform and verifies its checksum. The executable includes its runtime.
+
+```sh
+brew install zpresende/tap/worktree
+worktree --version
+```
+
+Open a terminal in a Git repository and [create your first worktree](getting-started.md). Setup is optional.
+
+| Task                | Command                                 |
+| ------------------- | --------------------------------------- |
+| Check for an update | `brew outdated zpresende/tap/worktree`  |
+| Upgrade             | `brew upgrade zpresende/tap/worktree`   |
+| Uninstall           | `brew uninstall zpresende/tap/worktree` |
+
+Uninstalling the formula leaves your branches, worktrees, configuration files and saved command approvals in place.
+
+## Standalone download
+
+Without Homebrew, download `checksums.txt` and the archive for your system from the [latest GitHub release](https://github.com/zpresende/worktree/releases/latest). Run `uname -sm` to identify your platform.
+
+| System                 | `uname -sm`     | Archive                    |
+| ---------------------- | --------------- | -------------------------- |
+| macOS on Apple Silicon | `Darwin arm64`  | `worktree-darwin-arm64.gz` |
+| macOS on Intel         | `Darwin x86_64` | `worktree-darwin-x64.gz`   |
+| Linux on ARM64         | `Linux aarch64` | `worktree-linux-arm64.gz`  |
+| Linux on x64           | `Linux x86_64`  | `worktree-linux-x64.gz`    |
+
+Save both files in an empty directory. From that directory, set `archive` to your filename. This example verifies and extracts the Apple Silicon build.
+
+```sh
+archive=worktree-darwin-arm64.gz
+awk -v file="$archive" '$2 == file' checksums.txt | shasum -a 256 -c - &&
+  gzip -dc "$archive" > worktree &&
+  chmod +x worktree &&
+  ./worktree --version
+```
+
+On Linux, you can use `sha256sum -c -` in place of `shasum -a 256 -c -`. Use the absolute path to the executable from your project, or put it in a directory already on your `PATH`.
 
 ## Run from source
 
@@ -34,23 +76,6 @@ cli="$PWD/dist/worktree"
 ```
 
 The build needs `tar` and, on macOS, the Xcode command line tools. The first build downloads and verifies the pinned runtime. The executable includes Bun and its dependencies. Neither local approach installs a command on your PATH.
-
-## Homebrew
-
-Once the [shared tap](https://github.com/zpresende/homebrew-tap) lists the Worktree formula, install it and check the version with the commands below. If a release has yet to reach the tap, use the [source instructions](#run-from-source).
-
-```sh
-brew install zpresende/tap/worktree
-worktree --version
-```
-
-| Task                | Command                                 |
-| ------------------- | --------------------------------------- |
-| Check for an update | `brew outdated zpresende/tap/worktree`  |
-| Upgrade             | `brew upgrade zpresende/tap/worktree`   |
-| Uninstall           | `brew uninstall zpresende/tap/worktree` |
-
-Uninstalling the formula leaves your branches, worktrees, configuration files and saved command approvals in place.
 
 ## Optional tools
 

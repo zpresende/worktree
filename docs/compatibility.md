@@ -81,11 +81,12 @@ The Apple Silicon job runs the full suite, builds all four archives, tests its n
 ### Publish a stable release
 
 1. Set the version in `package.json` and move the release notes into the newest linked version section in `CHANGELOG.md`. Follow the existing heading format and include at least one bullet. Merge the changes into `main` and run the rehearsal.
-2. On the tested commit, create and push an annotated tag. For example, the following commands **publish v1.0.0** once validation succeeds.
+2. Confirm you are on the tested commit with a clean working tree. Create the annotated tag from the package version. **Pushing this tag publishes the release** once validation succeeds.
 
    ```sh
-   git tag -a v1.0.0 -m "Worktree v1.0.0"
-   git push origin v1.0.0
+   tag=$(bun -e 'console.log("v" + (await Bun.file("package.json").json()).version)') &&
+     git tag -a "$tag" -m "Worktree $tag" &&
+     git push origin "refs/tags/$tag"
    ```
 
 3. Wait for **Verify published downloads and prepare the Homebrew formula** to succeed. The workflow rechecks the tag before publishing, downloads the published assets and compares them byte for byte with the tested build. It verifies the checksums and formula version, then saves the tested `worktree.rb` as a separate Actions artifact for 30 days.
@@ -94,11 +95,11 @@ The Apple Silicon job runs the full suite, builds all four archives, tests its n
 
 Open the successful **Release** run for the pushed tag. Its summary links to the verified formula and provides a `gh run download` command with the exact run ID and artifact name. Run that command in a fresh directory. It creates a folder such as `homebrew-v1.0.0`. Use the formula from this run even if you have a local build of the same version. Rebuilding can change the checksums.
 
-From the same directory, prepare a clean checkout of the shared tap. Substitute the published tag for `v1.0.0`.
+From the same directory, prepare a clean checkout of the shared tap. Set `tag` to the published tag, including the leading `v`, if you opened a new shell.
 
 ```sh
-tag=v1.0.0
-gh repo clone zpresende/homebrew-tap tap -- --branch main --single-branch &&
+test -n "$tag" && test -f "homebrew-$tag/worktree.rb" &&
+  gh repo clone zpresende/homebrew-tap tap -- --branch main --single-branch &&
   test ! -L tap/Formula && test ! -L tap/Formula/worktree.rb &&
   cp "homebrew-$tag/worktree.rb" tap/Formula/worktree.rb &&
   git -C tap add -- Formula/worktree.rb &&

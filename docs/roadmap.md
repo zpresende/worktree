@@ -1,12 +1,10 @@
 # Roadmap
 
-## Available from source
+## v1.0.0 · Released December 23, 2026
 
-The [eight command guides](../README.md#commands) cover the current CLI. See the [changelog](../CHANGELOG.md) for the history of each release.
+[Worktree v1.0.0](https://github.com/zpresende/worktree/releases/tag/v1.0.0) is the first stable release. It ships all [eight commands](../README.md#commands) for macOS and Linux on ARM64 and x64.
 
-## v1.0.0
-
-The first stable release focuses on the existing commands, consistent configuration, Git safety, cross-platform checks, documentation and Homebrew distribution for macOS and Linux. Follow the [release checklist](compatibility.md) for validation and publishing.
+[Install with Homebrew](installation.md#homebrew) · [Download a standalone executable](installation.md#standalone-download) · [Read the changelog](../CHANGELOG.md)
 
 ## After v1
 

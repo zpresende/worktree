@@ -11,11 +11,16 @@ Keep your feature open while you fix a bug or review a pull request. Worktree gi
 
 ## Installation
 
-Worktree targets macOS 13+ and glibc-based Linux on ARM64 and x64. You'll need Git 2.45 or later.
+Install Worktree with [Homebrew](https://brew.sh) on macOS 13+ or glibc-based Linux. Both platforms support ARM64 and x64.
 
-For packaged releases, follow the [Homebrew instructions](docs/installation.md#homebrew) or download a standalone executable from [GitHub Releases](https://github.com/zpresende/worktree/releases). The standalone executable includes its runtime.
+```sh
+brew install zpresende/tap/worktree
+worktree --version
+```
 
-If a package isn't available yet, [run from source or build locally](docs/installation.md#run-from-source) with Bun 1.4.3. Use the launcher path from that guide in place of `worktree` in the examples below.
+You'll need **Git 2.45 or later** to work in a repository. The executable includes its runtime.
+
+[Update or uninstall](docs/installation.md#homebrew) · [Download a standalone executable](docs/installation.md#standalone-download) · [Run from source](docs/installation.md#run-from-source)
 
 ## Getting started
 
