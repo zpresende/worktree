@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest a new command or an improvement to an existing workflow.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [roadmap](https://github.com/zpresende/worktree/blob/main/docs/roadmap.md) and [existing requests](https://github.com/zpresende/worktree/issues?q=is%3Aissue%20label%3Aenhancement) first. Use fictional names and paths in examples.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe your workflow and where you get stuck or spend extra time.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: How should Worktree help?
+      description: Describe the result you want. An example command or prompt is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: How do you handle this today?
+      description: Share any Git commands, workarounds or alternatives you have tried.

@@ -93,6 +93,12 @@ Review project commands before approving them. Use `--no-setup` with `new` or `a
 
 [Configuration keys and examples](docs/configuration.md) · [Troubleshooting and exit codes](docs/troubleshooting.md)
 
+## Help and feedback
+
+- [Ask a question](https://github.com/zpresende/worktree/discussions/categories/q-a) about setup, commands or workflows.
+- [Report a bug](https://github.com/zpresende/worktree/issues/new?template=01-bug-report.yml) with the command you ran and what happened.
+- [Request a feature](https://github.com/zpresende/worktree/issues/new?template=02-feature-request.yml) and describe the problem it would solve.
+
 ## Project
 
 [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md) · [Release checklist](docs/compatibility.md)

@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a problem installing or using Worktree.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [troubleshooting guide](https://github.com/zpresende/worktree/blob/main/docs/troubleshooting.md) and [existing issues](https://github.com/zpresende/worktree/issues) first.
+
+        Reports are public. Remove tokens, private repository URLs and personal paths. Share only the settings relevant to the problem.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the exact command and where you ran it. For interactive commands, list your selections.
+      placeholder: |
+        1. Start in the main checkout on the main branch.
+        2. Run worktree new feature "Add search" --dry-run.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include any error message and mention unexpected changes to files, branches or worktrees.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: |
+        Include your OS, architecture, installation method and versions from `worktree --version` and `git --version`. If installation failed, share what you know.
+      placeholder: |
+        macOS 15, Apple Silicon
+        Homebrew, Worktree 1.0.0, Git 2.45.0
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Relevant terminal output
+      description: Paste a short, redacted excerpt if it helps explain the problem.
+      render: text

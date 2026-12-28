@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/zpresende/worktree/discussions/categories/q-a
+    about: Get help with installation, configuration or a Git worktree workflow.
