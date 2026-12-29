@@ -77,6 +77,10 @@ cli="$PWD/dist/worktree"
 
 The build needs `tar` and, on macOS, the Xcode command line tools. The first build downloads and verifies the pinned runtime. The executable includes Bun and its dependencies. Neither local approach installs a command on your PATH.
 
+## Optional shell integration
+
+To enable [terminal navigation](commands/cd.md), run `worktree shell-init` for setup instructions. With a standalone or source launcher, run `"$cli" shell-init` using the absolute path saved above. The [shell guide](commands/shell-init.md) includes the startup lines for Zsh and Bash. You can try either line in one session before editing any file.
+
 ## Optional tools
 
 - **Editor** — choose one in [setup](commands/setup.md) or use `--no-open` with `new` or `add`. For an existing worktree, print its path with `worktree open feature/add-search --print-path`.

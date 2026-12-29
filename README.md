@@ -56,7 +56,7 @@ projects/
 worktree open feature/add-search
 ```
 
-Prefer the terminal? Use `worktree open feature/add-search --print-path` to get the full path.
+Prefer the terminal? Run `worktree shell-init` to enable [Zsh or Bash integration](docs/commands/shell-init.md). Then use `worktree cd feature/add-search` to enter the checkout and `worktree cd -` to return. You can also get the full path with `worktree cd feature/add-search --print-path`.
 
 **4. Preview cleanup** from the original checkout.
 
@@ -70,18 +70,20 @@ This preview leaves everything in place. **Removing a worktree normally deletes 
 
 ## Commands
 
-| Command                                      | When to use it                                                       |
-| -------------------------------------------- | -------------------------------------------------------------------- |
-| [`worktree new`](docs/commands/new.md)       | Start a new branch in its own directory.                             |
-| [`worktree add`](docs/commands/add.md)       | Check out an existing branch or review a GitHub pull request.        |
-| [`worktree open`](docs/commands/open.md)     | Find an existing checkout, open it in your editor or print its path. |
-| [`worktree sync`](docs/commands/sync.md)     | Update one or more branches from their base branches.                |
-| [`worktree commit`](docs/commands/commit.md) | Create or amend a commit in the current checkout.                    |
-| [`worktree remove`](docs/commands/remove.md) | Remove finished worktrees and optionally keep their branches.        |
-| [`worktree setup`](docs/commands/setup.md)   | Save personal preferences or configure a project.                    |
-| [`worktree config`](docs/commands/config.md) | See which settings apply and where they came from.                   |
+| Command                                              | When to use it                                                       |
+| ---------------------------------------------------- | -------------------------------------------------------------------- |
+| [`worktree new`](docs/commands/new.md)               | Start a new branch in its own directory.                             |
+| [`worktree add`](docs/commands/add.md)               | Check out an existing branch or review a GitHub pull request.        |
+| [`worktree open`](docs/commands/open.md)             | Find an existing checkout, open it in your editor or print its path. |
+| [`worktree cd`](docs/commands/cd.md)                 | Navigate to a checkout in this terminal.                             |
+| [`worktree shell-init`](docs/commands/shell-init.md) | Enable terminal navigation in Zsh or Bash.                           |
+| [`worktree sync`](docs/commands/sync.md)             | Update one or more branches from their base branches.                |
+| [`worktree commit`](docs/commands/commit.md)         | Create or amend a commit in the current checkout.                    |
+| [`worktree remove`](docs/commands/remove.md)         | Remove finished worktrees and optionally keep their branches.        |
+| [`worktree setup`](docs/commands/setup.md)           | Save personal preferences or configure a project.                    |
+| [`worktree config`](docs/commands/config.md)         | See which settings apply and where they came from.                   |
 
-Run `worktree --help` for the command list or `worktree new --help` for examples and options. Use `--dry-run` with `new`, `add`, `open`, `sync`, `commit` or `remove` to preview the operation.
+Run `worktree --help` for the command list or `worktree new --help` for examples and options. Use `--dry-run` with `new`, `add`, `open`, `cd`, `sync`, `commit` or `remove` to preview the operation.
 
 ## Configuration
 

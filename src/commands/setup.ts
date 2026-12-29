@@ -1,3 +1,4 @@
+import { setupHint } from "./shell-init";
 import { Wizard } from "../prompts/wizard";
 import { Declined, navigable } from "../prompts/navigation";
 import { basename, join } from "node:path";
@@ -27,6 +28,7 @@ export async function setup(options: Options) {
   if (existing) {
     console.log(`Using existing configuration: ${displayPath(existing)}`);
     if (options.open) openConfig(existing, settings.editor, settings.fallbackEditor);
+    if (options.global) setupHint();
     return;
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -80,6 +82,7 @@ export async function setup(options: Options) {
   }
   p.log.info("Run worktree config to see all settings and where they come from.");
   p.outro("Setup complete.");
+  if (files.some((file) => file.scope === "global")) setupHint();
   if (action === "saveAndOpen") {
     const effective = files.reduce((prefs, file) => ({ ...prefs, ...file.settings }), settings);
     for (const { path } of files) openConfig(path, effective.editor, effective.fallbackEditor);

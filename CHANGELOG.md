@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.1.0](https://github.com/zpresende/worktree/compare/v1.0.0...v1.1.0) · 2026-12-29
+
+Move between existing checkouts in the same terminal with [`worktree cd`](https://github.com/zpresende/worktree/blob/v1.1.0/docs/commands/cd.md). If you leave `shop/src/components` to review a pull request, `worktree cd -` takes you back to `shop/src/components`.
+
+### Getting started
+
+Run `worktree shell-init` and follow the [instructions for Zsh or Bash](https://github.com/zpresende/worktree/blob/v1.1.0/docs/commands/shell-init.md). Shell integration is optional. Your existing settings and startup files stay unchanged.
+
+### Added
+
+- Run `worktree cd` to search registered checkouts and preview each directory. Jump directly by branch, ticket, local PR number or GitHub PR URL.
+- Use `worktree cd .` for the current checkout’s root and `worktree cd --main` for the main checkout. Each shell remembers the previous checkout separately for each repository.
+- Preview a destination with `--dry-run` or get its absolute path with `--print-path`. Both work without shell integration except when looking up the previous checkout.
+
+### Changed
+
+- Moving between checkouts updates the activity used by the picker and `worktree open -`. Opening an editor leaves `worktree cd -` unchanged.
+
+### Fixed
+
+- Keep confirmation prompts for fork and unverified PR reviews when HEAD is detached. Older detached reviews that match a recorded revision require confirmation before entry or editor launch.
+
 ## [1.0.0](https://github.com/zpresende/worktree/compare/v0.8.0...v1.0.0) · 2026-12-23
 
 Worktree’s first stable release brings all eight commands to macOS and Linux as standalone executables. Start a branch, review a pull request, sync changes and commit in separate checkouts without interrupting work in your original directory.

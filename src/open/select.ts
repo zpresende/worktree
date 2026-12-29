@@ -18,6 +18,7 @@ export type Selection = {
   dryRun?: boolean;
   printPath?: boolean;
 };
+type Navigation = { previous?: string };
 type Creation = { target: string; remote?: string };
 
 async function offer(
@@ -83,17 +84,23 @@ async function offer(
   return request;
 }
 
-function previous(repo: Repository, trees: Tree[]) {
+function previous(repo: Repository, trees: Tree[], navigation?: Navigation) {
+  const entries = navigation
+    ? navigation.previous
+      ? [{ id: navigation.previous }]
+      : []
+    : activity(repo);
+  if (!entries.length) return;
   const ids = new Map<string, Tree>();
   for (const tree of trees) {
-    if (tree.path === repo.root) continue;
+    if (!navigation && tree.path === repo.root) continue;
     try {
       ids.set(identity(tree.path), tree);
     } catch {
       /* Missing or inaccessible. */
     }
   }
-  for (const entry of activity(repo)) {
+  for (const entry of entries) {
     const tree = ids.get(entry.id);
     if (tree)
       try {
@@ -106,15 +113,16 @@ function previous(repo: Repository, trees: Tree[]) {
 
 export async function select(
   repo: Repository,
-  values: Values,
+  values: Pick<Values, "ticketPrefix" | "noTicketLabel">,
   args: string[],
   opts: Selection,
+  navigation?: Navigation,
 ): Promise<{ targets: Target[]; skipped: number; create?: Creation }> {
   const ask = interactive && !opts.printPath;
   const preview = !!opts.dryRun;
   const trees = registrations(repo.root);
   const picker = (multiple = false, initial?: Target[]) =>
-    pick(repo, trees, multiple, preview, initial);
+    pick(repo, trees, multiple, preview, initial, !!navigation);
   const inputs = opts.main ? ["--main"] : opts.pr ? ["PR #" + opts.pr] : args;
   if (!inputs.length) {
     if (!ask) throw new UsageError("Supply an explicit target outside an interactive terminal.");
@@ -128,10 +136,15 @@ export async function select(
     let choices: Tree[];
     let matches: Awaited<ReturnType<typeof branchMatcher>>;
     if (input === "-") {
-      const last = previous(repo, trees);
+      const last = previous(repo, trees, navigation);
       if (last) return last;
-      if (!ask) throw new Error("No previous worktree found for this project.");
-      console.warn("No previous worktree found for this project.");
+      const message = !navigation
+        ? "No previous worktree found for this project."
+        : navigation.previous
+          ? "The previous worktree is no longer available."
+          : "No previous worktree in this terminal session.";
+      if (!ask) throw new Error(message);
+      console.warn(message);
       if (
         (await choose("Would you like to select a worktree?", ["Select a worktree", "Cancel"])) ===
         "Cancel"
@@ -145,7 +158,7 @@ export async function select(
       const { branch } = resolveReview(repo.main, number, url?.url);
       choices = trees.filter((t) => t.branch === branch);
     } else {
-      matches = await branchMatcher(input, values, !ask);
+      matches = await branchMatcher(input, values, !ask, !navigation);
       if (!matches) return (await picker())[0]!;
       choices = trees.filter((t) => matches?.(t.branch));
     }
@@ -157,6 +170,7 @@ export async function select(
         : "No matching worktree for " +
           visible(input) +
           ". Check remote branches with worktree add or create a branch with worktree new.";
+      if (navigation) throw new Error(error + " Run worktree cd to browse.");
       if (!ask || preview || inputs.length !== 1 || opts.main || input === ".")
         throw new Error(error);
       const create = await offer(repo, input, number, matches);
@@ -177,7 +191,7 @@ export async function select(
             choices.map((t) => "refs/heads/" + t.branch).join("\n"),
         );
       console.log("◇  " + choices.length + " worktrees match " + visible(input));
-      target = (await pick(repo, choices, false, preview))[0]!;
+      target = (await pick(repo, choices, false, preview, [], !!navigation))[0]!;
     } else target = check(repo, choices[0]!);
     if (number && (target.review?.number !== number || (url && url.url !== target.review.url)))
       throw new Error("The checkout does not match this PR review. Inspect local Git settings.");

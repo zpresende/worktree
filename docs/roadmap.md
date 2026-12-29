@@ -6,13 +6,22 @@
 
 [Install with Homebrew](installation.md#homebrew) · [Download a standalone executable](installation.md#standalone-download) · [Read the changelog](../CHANGELOG.md)
 
-## After v1
+## v1.1.0 · Release preparation
+
+- Use [`worktree cd`](commands/cd.md) to choose an existing checkout, return to its root with `.` or revisit the previous checkout with `-`.
+- Enable navigation in Zsh or Bash with [`worktree shell-init`](commands/shell-init.md). See the [navigation specification](specifications/cd.md) for the release checks.
+
+## v1.2.0 · Planned
+
+- Add Tab completion for commands, options and local suggestions in Zsh and Bash.
+- Reuse the v1.1.0 initialization line. After upgrading, start a new shell or reload the integration to enable completion. Completion behavior will have a separate specification.
+
+## Future ideas
 
 These ideas have no assigned release dates.
 
-- [`worktree cd` and optional shell integration](specifications/open.md#future-scope) for changing the current terminal's directory.
+- [`worktree new --cd` and `worktree add --cd`](specifications/cd.md#future-scope) to enter a checkout after creation, independently of opening an editor.
 - [Refresh pull request reviews with `worktree sync`](specifications/add.md#future-scope).
 - `worktree run` to rerun setup commands in an existing checkout.
-- Shell completion.
 - [`worktree remove --merged`](specifications/remove.md#future-scope) to filter by merge status.
 - A proposed `worktree prune` command to clean up stale registrations.

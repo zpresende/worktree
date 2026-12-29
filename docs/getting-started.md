@@ -37,6 +37,8 @@ worktree_path=$(worktree open feature/add-search --print-path) && cd "$worktree_
 git status
 ```
 
+With [shell integration](commands/shell-init.md), you can also run `worktree cd feature/add-search` and return with `worktree cd -`.
+
 Check that Git shows `feature/add-search` before editing or [committing](commands/commit.md). To reopen the directory in your editor, run `worktree open feature/add-search`.
 
 ## Clean up the example

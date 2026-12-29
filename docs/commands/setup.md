@@ -8,6 +8,8 @@ worktree setup
 
 Run this in your repository. For global preferences only, run `worktree setup --global` from any directory.
 
+Worktree shows [shell integration instructions](shell-init.md) after global setup if you still need to enable `worktree cd`. Setup leaves your startup files alone.
+
 ## Choose where to save preferences
 
 On first setup, **All projects** creates global preferences and a separate project configuration. Choose **This project only** to keep everything in the project.

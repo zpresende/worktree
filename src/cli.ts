@@ -1,5 +1,7 @@
 import { requireGit } from "./utils/requirements";
 import { registerAdd } from "./commands/add";
+import { registerCd } from "./commands/cd";
+import { registerShellInit } from "./commands/shell-init";
 import { registerOpen } from "./commands/open";
 import { registerCommit } from "./commands/commit";
 import { registerSync } from "./commands/sync";
@@ -29,13 +31,16 @@ const program = new Command()
   })
   .exitOverride((error) => process.exit(error.exitCode === 0 ? 0 : 2))
   .hook("preAction", (_, command) => {
+    if (command.name() === "shell-init") return;
     if (!command.opts().global) requireGit();
-    if (command.opts().dryRun) beginPreview();
+    if (command.opts().dryRun || command.name() === "cd") beginPreview();
   })
   .description("Manage Git worktrees and commit changes");
 registerNew(program);
 registerAdd(program);
 registerOpen(program);
+registerCd(program);
+registerShellInit(program);
 registerRemove(program);
 registerSync(program);
 registerCommit(program);

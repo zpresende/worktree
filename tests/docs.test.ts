@@ -77,7 +77,8 @@ describe("documented CLI", () => {
     const help = run(["--help"]).stdout;
     const commands = new Map([["", options(help)]]);
     const readme = read(join(root, "README.md"));
-    for (const [, name, alias] of help.matchAll(/^  (\w+)(?:\|(\w+))? \[options\]/gm)) {
+    for (const [, name, alias] of help.matchAll(/^  ([a-z][\w-]*)(?:\|(\w+))? /gm)) {
+      if (name === "help") continue;
       expect(readme).toContain("](docs/commands/" + name + ".md)");
       const flags = options(run([name!, "--help"]).stdout);
       commands.set(name!, flags);

@@ -1,6 +1,6 @@
 import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { recorded, remoteRepo, prUrl, type reviewSettings } from "../add/review";
+import { detachedReview, recorded, remoteRepo, prUrl, type reviewSettings } from "../add/review";
 import { visible } from "../new/output";
 import { registrations, type Tree } from "../remove/inspect";
 import { git, previewFilters, type Repository } from "../utils/git";
@@ -65,14 +65,16 @@ export function check(repo: Repository, tree: Tree, records?: ReturnType<typeof 
   }
   const ref = unborn ? git(path, ["symbolic-ref", "-q", "HEAD"], true) : symbolic;
   if (ref !== (branch ? "refs/heads/" + branch : "HEAD")) throw mismatch;
+  const id = identity(path);
   const reviewBranch = branch ?? rebasingBranch(admin);
-  const review = reviewBranch ? recorded(repo.main, reviewBranch, records) : undefined;
+  const review = reviewBranch
+    ? recorded(repo.main, reviewBranch, records)
+    : detachedReview(repo.main, id, head, records);
   if (review && remoteRepo(repo.main, review.remote) !== prUrl(review.url)?.repo)
     throw new Error(
       "The recorded PR repository does not match the remote. Inspect local Git settings.",
     );
   const source = review && (review.head === head ? review.source : "unknown");
-  const id = identity(path);
   const stamp = JSON.stringify([id, stat.dev, stat.ino, admin, branch, head, review]);
   return {
     tree,

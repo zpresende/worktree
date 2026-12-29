@@ -1,5 +1,6 @@
 import { git } from "../utils/git";
 import { UsageError } from "../new/naming";
+import { identity } from "../open/history";
 
 export function prNumber(value: string) {
   if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))
@@ -59,7 +60,7 @@ export function reviewSettings(main: string) {
       "--no-includes",
       "--null",
       "--get-regexp",
-      "^branch\\..+\\.worktreepr(number|url|head|remote|source)$",
+      "^branch\\..+\\.worktreepr(number|url|head|remote|source|checkout)$",
     ],
     true,
   );
@@ -79,6 +80,8 @@ export function reviewSettings(main: string) {
   return records;
 }
 
+const checkoutId = /^[a-f0-9]{64}$/;
+
 export function recorded(main: string, branch: string, records = reviewSettings(main)) {
   const settings = records.get(branch);
   if (!settings) return;
@@ -87,9 +90,11 @@ export function recorded(main: string, branch: string, records = reviewSettings(
   const number = settings.get("number"),
     url = settings.get("url"),
     head = settings.get("head"),
+    checkout = settings.get("checkout"),
     remote = settings.get("remote");
   if (
     !number ||
+    (checkout !== undefined && !checkoutId.test(checkout ?? "")) ||
     (/^pr\/[1-9]\d*$/.test(branch) && branch !== "pr/" + number) ||
     !head ||
     !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(head) ||
@@ -108,7 +113,38 @@ export function recorded(main: string, branch: string, records = reviewSettings(
   return review;
 }
 
-export function saveReview(main: string, branch: string, review: Review) {
+// A branch name disappears from Git's worktree list when HEAD is detached.
+// Keep the registration with the branch metadata so a rename carries it along.
+export function bindReview(main: string, branch: string, path: string) {
+  git(main, ["config", "--local", "branch." + branch + ".worktreePrCheckout", identity(path)]);
+}
+
+export function detachedReview(
+  main: string,
+  checkout: string,
+  head: string,
+  records = reviewSettings(main),
+) {
+  const entries = [...records];
+  const bound = entries.filter(([, fields]) => fields.get("checkout") === checkout);
+  // Older reviews have no checkout ID. A matching revision can require a
+  // warning, but cannot establish that this checkout is trusted.
+  const matches = bound.length
+    ? bound
+    : entries.filter(
+        ([, fields]) =>
+          !checkoutId.test(fields.get("checkout") ?? "") && fields.get("head") === head,
+      );
+  if (matches.length > 1)
+    throw new Error("Ambiguous detached PR review. Inspect local Git settings.");
+  if (!matches.length) return;
+  const review = recorded(main, matches[0]![0], records);
+  if (review && !bound.length && review.source === "internal") review.source = "unknown";
+  return review;
+}
+
+export function saveReview(main: string, branch: string, path: string, review: Review) {
+  bindReview(main, branch, path);
   for (const [key, value] of Object.entries({ ...review, source: evidence(review) }))
     git(main, ["config", "--local", "branch." + branch + ".worktreePr" + key, value]);
 }

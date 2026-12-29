@@ -20,6 +20,8 @@ test("release archives, checksums and Homebrew sources agree for every target", 
   const formula = readFileSync(join(staging, "worktree.rb"), "utf8");
   expect(formula).toContain('version "1.2.3"');
   expect(formula).toContain('license "MIT"');
+  expect(formula).toContain('eval "$(worktree shell-init zsh)"');
+  expect(formula).toContain('eval "$(worktree shell-init bash)"');
   const sums = readFileSync(join(release, "checksums.txt"), "utf8").trim().split("\n");
   expect(sums).toHaveLength(4);
   expect(readdirSync(release)).toHaveLength(5);

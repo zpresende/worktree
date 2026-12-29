@@ -5,7 +5,7 @@ import { displayDirectory } from "../utils/display-path";
 
 export const interactive = !!(process.stdin.isTTY && process.stdout.isTTY);
 
-function quote(text: string) {
+export function quote(text: string) {
   return "'" + text.replaceAll("'", "'\\''") + "'";
 }
 export function visible(value: string) {

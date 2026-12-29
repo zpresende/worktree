@@ -236,7 +236,7 @@ worktree_path=$(worktree open 1234 --print-path) && git -C "$worktree_path" stat
 worktree_path=$(worktree open 1234 --print-path) && open "$worktree_path"
 ```
 
-Keep resolution independent of launching so a future shell function can reuse it. [`worktree cd` and shell integration](#future-scope) are deferred until after v1. No shell configuration, alias or PATH changes are part of v0.8.0.
+Keep resolution independent of launching so [`worktree cd` and shell integration](cd.md) can reuse it. No shell configuration, alias or PATH changes are part of `open`.
 
 ## 5. PR reviews, missing targets and recovery
 
@@ -518,6 +518,6 @@ Run the same cases against the project launcher and compiled CLI using disposabl
 
 ## Future scope
 
-Plan `worktree cd` and optional `worktree shell-init` integration for Zsh and Bash after v1. Reuse single-target resolution and the picker. A shell function can change the parent shell's directory after successful resolution, keep prompts separate from the path and record successful navigation. If integration is missing, show initialization guidance and a copyable `cd` command. Leave shell startup files, aliases and PATH under the user's control.
+The [v1.1.0 navigation specification](cd.md) covers `worktree cd` and optional `worktree shell-init` integration for Zsh and Bash. Successful navigation between checkouts contributes to shared activity. [`worktree open -`](#previous-worktree) continues to use that activity, while [`worktree cd -`](cd.md#4-activity-and-navigation-history) uses the current shell's previous worktree.
 
-Defer shell autocompletion and Fish support. Keep PR refresh in the [`sync` roadmap](add.md#future-scope) and setup replay in `worktree run`.
+Track shell completion separately on the [roadmap](../roadmap.md). Fish support remains deferred. Keep PR refresh in the [`sync` roadmap](add.md#future-scope) and setup replay in `worktree run`.

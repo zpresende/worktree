@@ -51,6 +51,18 @@ class Worktree < Formula
     odie "Unexpected Worktree version" unless Utils.safe_popen_read(bin/"worktree", "--version").strip == version.to_s
   end
 
+  def caveats
+    <<~EOS
+      To enable worktree cd, add the line for your shell and restart your terminal.
+
+      Zsh (~/.zshrc)
+        eval "$(worktree shell-init zsh)"
+
+      Bash (~/.bashrc)
+        eval "$(worktree shell-init bash)"
+    EOS
+  end
+
   test do
     assert_equal version.to_s, shell_output("#{bin}/worktree --version").strip
     assert_match "Manage Git worktrees", shell_output("#{bin}/worktree --help")

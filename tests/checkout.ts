@@ -30,16 +30,16 @@ const enter = "\r",
   down = "\x1b[B",
   trust = "Run these commands in the new worktree?";
 type Step = [string, string];
-async function terminal(args: string[], steps: Step[], status = 0) {
+async function terminal(args: string[], steps: Step[], status = 0, launcher = cli, cols = 90) {
   let output = "",
     offset = 0,
     step = 0;
   const decoder = new TextDecoder();
-  const proc = Bun.spawn([cli, ...args], {
+  const proc = Bun.spawn([launcher, ...args], {
     cwd: repo,
     env,
     terminal: {
-      cols: 90,
+      cols,
       rows: 42,
       data(term, bytes) {
         output += decoder.decode(bytes, { stream: true });

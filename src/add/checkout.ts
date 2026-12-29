@@ -13,7 +13,7 @@ import { registrations, type Tree } from "../remove/inspect";
 import { checkoutSafety, checkCollisions } from "../sync/plan";
 import { checkTracking } from "./tracking";
 import { branches, type State } from "./branches";
-import { recorded, resolveReview, saveReview, remoteRepo, type Review } from "./review";
+import { bindReview, recorded, resolveReview, saveReview, remoteRepo, type Review } from "./review";
 import { record } from "../open/history";
 
 export function locate(repo: Repository, branch: string, directory: string) {
@@ -144,7 +144,7 @@ export async function checkout(
         if (attached && tip === commit) {
           // A post-checkout hook can fail after checkout. Preserve the PR identity
           // without granting automatic editor access to an incomplete review.
-          saveReview(repo.main, branch, {
+          saveReview(repo.main, branch, path, {
             number: pr.number,
             remote: pr.remote,
             url: pr.url,
@@ -190,7 +190,7 @@ export async function checkout(
   if (!tree) record(repo, path);
   if (pr && commit === pr.head && (!local || commit !== local.head)) {
     try {
-      saveReview(repo.main, branch, {
+      saveReview(repo.main, branch, path, {
         number: pr.number,
         remote: pr.remote,
         url: pr.url,
@@ -200,5 +200,8 @@ export async function checkout(
     } catch (error) {
       throw new Error("Could not save PR review metadata. Inspect local Git settings. " + error);
     }
+  } else if (!tree && plan.review) {
+    // Recreating a kept review branch gives it a new registration.
+    bindReview(repo.main, branch, path);
   }
 }

@@ -8,7 +8,12 @@ export async function match(trees: Tree[], input: string, values: Values, unatte
   const matches = await branchMatcher(input, values, unattended);
   return matches && trees.filter((tree) => matches(tree.branch));
 }
-export async function branchMatcher(input: string, values: Values, unattended: boolean) {
+export async function branchMatcher(
+  input: string,
+  values: Pick<Values, "ticketPrefix" | "noTicketLabel">,
+  unattended: boolean,
+  includeLiteral = true,
+) {
   // A full local ref always names one branch, even if its name looks like a ticket.
   if (input.startsWith("refs/heads/"))
     return (branch?: string) => branch === input.slice("refs/heads/".length);
@@ -39,5 +44,7 @@ export async function branchMatcher(input: string, values: Values, unattended: b
     identifier = targetTicket(input, values.ticketPrefix);
   }
   // Collect literal and identifier matches together before deciding whether it is safe to proceed.
-  return (branch?: string) => !!branch && matchesIdentifier(branch, input, identifier, ticketless);
+  return (branch?: string) =>
+    !!branch &&
+    matchesIdentifier(branch, includeLiteral ? input : identifier, identifier, ticketless);
 }

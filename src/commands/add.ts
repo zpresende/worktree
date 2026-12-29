@@ -342,7 +342,7 @@ export async function add(
       pr.source !== "unknown" &&
       pr.source !== review.source
     )
-      saveReview(repo.main, branch, { ...review, source: pr.source });
+      saveReview(repo.main, branch, path, { ...review, source: pr.source });
     // Capture the verified registration before setup can change the checkout or PR metadata.
     const openCreated = prepareOpen?.(path, branch, commit);
     const targetBeforeSetup = actions.commands.length

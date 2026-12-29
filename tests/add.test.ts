@@ -70,6 +70,8 @@ test("PR preview is offline, checkout pins the head and removal cleans registrat
   run(["add", url]);
   expect(git("rev-parse", "pr/456")).toBe(commit);
   expect(git("config", "branch.pr/456.worktreePrHead")).toBe(commit);
+  const registration = git("config", "branch.pr/456.worktreePrCheckout");
+  expect(registration).toMatch(/^[a-f0-9]{64}$/);
   expect(git("for-each-ref", "--format=%(upstream)", "refs/heads/pr/456")).toBe("");
   expect(existsSync(join(home, "opened"))).toBeFalse();
   expect(run(["add", "--pr", "456", "--print-path", "--no-fetch"]).stdout).toBe(
@@ -80,9 +82,11 @@ test("PR preview is offline, checkout pins the head and removal cleans registrat
   run(["rm", "-p", "456", "-ky"]);
   expect(git("config", "branch.pr/456.worktreePrHead")).toBe(commit);
   run(["add", "--pr", "456", "--no-fetch"]);
+  expect(git("config", "branch.pr/456.worktreePrCheckout")).not.toBe(registration);
   run(["remove", url + "/commits", "-y"]);
   expect(existsSync(join(trees, "pr"))).toBeFalse();
   expect(git("config", "--local", "--list")).not.toContain("worktreeprhead");
+  expect(git("config", "--local", "--list")).not.toContain("worktreeprcheckout");
   expect(git("branch", "--list", "pr/456")).toBe("");
 });
 

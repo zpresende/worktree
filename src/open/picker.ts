@@ -1,3 +1,4 @@
+import { displayPath } from "../utils/display-path";
 import { Prompt } from "@clack/core";
 import { reviewSettings } from "../add/review";
 import { basename } from "node:path";
@@ -110,12 +111,31 @@ function age(time: number) {
   );
 }
 
+function destination(path: string) {
+  const full = displayPath(path);
+  const width = Math.max(8, (process.stdout.columns || 80) - 4);
+  if (Bun.stringWidth(full) <= width) return full;
+  const chars = Array.from(full);
+  let left = "",
+    right = "";
+  for (const char of chars) {
+    if (Bun.stringWidth(left + char) > (width - 1) / 2) break;
+    left += char;
+  }
+  for (const char of chars.reverse()) {
+    if (Bun.stringWidth(left + "…" + char + right) > width) break;
+    right = char + right;
+  }
+  return left + "…" + right;
+}
+
 export async function pick(
   repo: Repository,
   trees: Tree[],
   multiple: boolean,
   preview: boolean,
   initial: Target[] = [],
+  navigate = false,
 ) {
   const list = rows(repo, trees);
   if (!list.some((row) => row.target))
@@ -131,7 +151,9 @@ export async function pick(
     matches = list,
     cursor = 0;
   const noun = multiple ? "worktrees" : "worktree";
-  console.log("┌  Open " + noun + " · " + visible(basename(repo.main)));
+  console.log(
+    "┌  " + (navigate ? "Change directory" : "Open " + noun) + " · " + visible(basename(repo.main)),
+  );
   function hidden() {
     const shown = new Set(matches.map((row) => row.target));
     return [...selected].filter((t) => !shown.has(t)).map((t) => t.name);
@@ -145,11 +167,19 @@ export async function pick(
           if (this.state === "submit") return "◇  " + this.value!.map((t) => t.name).join(", ");
           const lines = [
             "│",
-            "◆  Which " + noun + " would you like to open?",
+            navigate
+              ? "◆  Which worktree would you like to navigate to?"
+              : "◆  Which " + noun + " would you like to open?",
             "│  Search  " + visible(query) + "_",
             "│",
           ];
-          const limit = Math.max(3, Math.min(10, (process.stdout.rows || 24) - 10));
+          const path = navigate ? matches[cursor]?.target?.tree.path : undefined;
+          const previewPath = path && destination(path);
+          const hideTimes = path && previewPath !== displayPath(path);
+          const limit = Math.max(
+            3,
+            Math.min(10, (process.stdout.rows || 24) - (navigate ? 13 : 10)),
+          );
           const start = Math.max(
             0,
             Math.min(cursor - Math.floor(limit / 2), matches.length - limit),
@@ -172,7 +202,7 @@ export async function pick(
               " " +
               label(row.tree) +
               (row.badges.length ? "  " + row.badges.join(" · ") : "");
-            const ago = age(row.time);
+            const ago = hideTimes ? "" : age(row.time);
             const gap =
               Math.min(84, process.stdout.columns || 80) - Bun.stringWidth(text) - ago.length - 1;
             lines.push(
@@ -180,13 +210,15 @@ export async function pick(
                 (ago && gap >= 2 ? styleText("dim", " ".repeat(gap) + ago) : ""),
             );
           }
+          if (previewPath) lines.push("│", "│  " + previewPath, "│");
           if (multiple) lines.push(...selectionSummary(selected.size, hidden()));
           if (this.state === "error") lines.push("│  " + this.error);
           lines.push(
             "└  ↑/↓ to navigate · " +
               (multiple ? "Space to select · " : "") +
               "Enter to " +
-              (preview ? "preview" : "open"),
+              (preview ? "preview" : navigate ? "select" : "open") +
+              (navigate ? " · Esc to cancel" : ""),
           );
           return lines.join("\n");
         },

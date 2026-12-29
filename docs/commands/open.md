@@ -12,7 +12,7 @@ Run `worktree open` to search the current repository's checkouts. Type to filter
 
 ## Shortcuts and navigation
 
-Use `--main` for the main checkout, `.` for the current one and `-` for the most recent other checkout created or opened through Worktree. The picker also considers recent commits. Activity history stays local under `~/.local/state/worktree/`. Opening leaves your terminal in its current directory. Use `--print-path` to get one absolute path without prompts or editor launches.
+Use `--main` for the main checkout, `.` for the current one and `-` for the most recent other checkout created, opened or visited through Worktree. The picker also considers recent commits. Activity history stays local under `~/.local/state/worktree/`. Opening leaves your terminal in its current directory. To navigate in the terminal, see [worktree cd](cd.md). Use `--print-path` to get one absolute path without prompts or editor launches.
 
 ```sh
 worktree_path=$(worktree open ACME-123 --print-path) && cd "$worktree_path"

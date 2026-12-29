@@ -58,6 +58,17 @@ git push -q origin main
 tree=$("$cli" new feature "Add search" --base origin/main --fetch --print-path)
 test -d "$tree"
 test "$("$cli" open feature/add-search --print-path)" = "$tree"
+test "$("$cli" cd feature/add-search --print-path)" = "$tree"
+/bin/bash --noprofile --norc -eu -c '
+  start=$PWD
+  init=$("$1" shell-init bash)
+  eval "$init"
+  declare -F worktree >/dev/null
+  worktree cd feature/add-search
+  test "$PWD" = "$2"
+  worktree cd -
+  test "$PWD" = "$start"
+' smoke "$cli" "$tree"
 echo incoming > incoming
 git add incoming
 git commit -qm incoming

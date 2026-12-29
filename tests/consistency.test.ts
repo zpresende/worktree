@@ -18,7 +18,18 @@ import {
 
 setupCheckout();
 
-const commands = ["new", "add", "open", "remove", "sync", "commit", "setup", "config"];
+const commands = [
+  "new",
+  "add",
+  "open",
+  "cd",
+  "remove",
+  "sync",
+  "commit",
+  "setup",
+  "config",
+  "shell-init",
+];
 test("help is successful on stdout and every command has examples", () => {
   const help = run([], 0, home);
   expect(help.stderr).toBe("");
@@ -48,7 +59,7 @@ test("mixed and repeated PR flags never select the last review", () => {
   remote();
   const head = publish();
   run(["add", "-p", "456", "--no-open"]);
-  for (const command of ["add", "open", "remove", "rm"]) {
+  for (const command of ["add", "open", "cd", "remove", "rm"]) {
     const extra = command === "remove" || command === "rm" ? ["-y"] : [];
     const result = run([command, "-p", "1", "--pr=456", ...extra], 2);
     expect(result.stderr).toContain("Specify --pr only once");
@@ -81,12 +92,12 @@ test("renamed reviews can be located, updated and removed by number or URL", () 
   expect(git("branch", "--list", branch)).toContain(branch);
 });
 
-test("ambiguous PR metadata blocks all three selectors before changes", () => {
+test("ambiguous PR metadata blocks all PR selectors before changes", () => {
   remote();
   publish();
   run(["add", url, "--no-open"]);
   git("branch", "-c", "pr/456", "copy");
-  for (const command of ["add", "open", "remove"]) {
+  for (const command of ["add", "open", "cd", "remove"]) {
     expect(run([command, url, "-n"], 1).stderr).toContain("Multiple branches claim PR #456");
   }
   expect(existsSync(join(trees, "pr/456/.git"))).toBeTrue();

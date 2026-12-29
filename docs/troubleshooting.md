@@ -12,6 +12,12 @@ On a case-insensitive filesystem, Worktree rejects branch names that differ from
 
 Check `git branch -a`. In a repository without a remote, try `worktree sync --base main --dry-run` from a feature checkout, substituting your actual base. Set [`baseBranch`](configuration.md#project-settings) in `.worktree.json` to reuse it. Only `new` and `remove` fall back to the main checkout's current branch or detached commit when no remote base can be detected.
 
+## My terminal stays in the same directory
+
+Run `worktree shell-init` and load the [function for your shell](commands/shell-init.md). Check that `type worktree` shows a function. Call `worktree cd` through that function. Running an executable directly, inside a pipeline or in a subshell cannot move the parent shell.
+
+If `worktree cd -` has no previous checkout, first move between two checkouts using `worktree cd` in the same terminal. If a checkout has disappeared, inspect `git worktree list` and `git worktree prune --dry-run` before deciding how to recover it.
+
 ## No editor opens
 
 Look at `editor`, `fallbackEditor` and `openInEditor` in `worktree config`. A standalone terminal may have no host IDE. Set a [fallback editor](configuration.md#global-preferences) or specify an installed editor with `worktree open --editor zed feature/add-search`.

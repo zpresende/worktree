@@ -25,6 +25,7 @@ const interruptions: Record<string, string> = {
   new: "Worktree creation",
   add: "Checkout",
   open: "Opening worktrees",
+  cd: "Navigation",
   remove: "Removal",
   sync: "Sync",
   commit: "Commit",
