@@ -6,7 +6,9 @@
 
 [Install with Homebrew](installation.md#homebrew) · [Download a standalone executable](installation.md#standalone-download) · [Read the changelog](../CHANGELOG.md)
 
-## v1.1.0 · Release preparation
+## v1.1.0 · Released December 30, 2026
+
+[Worktree v1.1.0](https://github.com/zpresende/worktree/releases/tag/v1.1.0) adds shell integration for navigating between worktrees in the same terminal.
 
 - Use [`worktree cd`](commands/cd.md) to choose an existing checkout, return to its root with `.` or revisit the previous checkout with `-`.
 - Enable navigation in Zsh or Bash with [`worktree shell-init`](commands/shell-init.md). See the [navigation specification](specifications/cd.md) for the release checks.

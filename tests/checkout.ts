@@ -52,7 +52,8 @@ async function terminal(args: string[], steps: Step[], status = 0, launcher = cl
       },
     },
   });
-  const timer = setTimeout(() => proc.kill(), 12000);
+  // A shell session can invoke the CLI several times. Match the session limit in cd.test.ts.
+  const timer = setTimeout(() => proc.kill(), launcher === cli ? 12000 : 25000);
   try {
     const code = await proc.exited;
     const text = stripVTControlCharacters(output);
